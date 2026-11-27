@@ -1,0 +1,50 @@
+@import "tailwindcss";
+
+@theme {
+  /* Torque palette: coal, paper, one hot accent */
+  --color-coal: #141414;
+  --color-ink: #111111;
+  --color-paper: #f4f4f1;
+  --color-mut: #5d5d58;
+  --color-line: #e2e2de;
+  --color-hot: #ff4a1c;
+  --color-hotdark: #c4320d;
+  --color-good: #1d7a43;
+  /* older names used by the manager dashboard, remapped to the same palette */
+  --color-navy: #141414;
+  --color-navy2: #2a2a29;
+  --color-teal: #1d7a43;
+  --color-amber: #ff4a1c;
+  --color-cblue: #6b6b66;
+  --color-cpurple: #2f5d8a;
+  --color-cred: #c4320d;
+  --font-sans: Inter, "Segoe UI", system-ui, sans-serif;
+  --font-display: "Space Grotesk", Inter, system-ui, sans-serif;
+}
+
+body { font-family: var(--font-sans); background: #f4f4f1; color: #111; }
+button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid #ff4a1c; outline-offset: 2px; }
+
+/* vis-timeline items */
+.vis-timeline { border: none !important; font-size: 12px; }
+.vis-item { border-radius: 6px !important; border-width: 1.5px !important; color: #fff !important; font-size: 11.5px; }
+.vis-item .vis-item-content { padding: 2px 6px !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.vis-item.t-waiter { background: #1f1f1f; border-color: #000; }
+.vis-item.t-dropoff { background: #6b6b66; border-color: #4d4d49; }
+.vis-item.t-fleet { background: #2f5d8a; border-color: #20446a; }
+.vis-item.t-internal { background: #c9c9c3; border-color: #a9a9a3; color: #111 !important; }
+.vis-item.t-emergency { background: #ff4a1c; border-color: #c4320d; }
+.vis-item.s-done { opacity: 0.38; }
+.vis-item.s-running { box-shadow: 0 0 0 2px #ff4a1c; }
+.vis-item.s-waiting { background-image: repeating-linear-gradient(135deg, rgba(255,255,255,.0) 0 8px, rgba(255,255,255,.14) 8px 16px); }
+.vis-item.pinned { outline: 2px dashed #0F1B2D; }
+.vis-item.vis-selected { box-shadow: 0 0 0 3px #0F1B2D !important; }
+.vis-item.lunch { background: #e5e7eb; border-color: #d1d5db; color: #6b7280 !important; }
+.vis-item.away { background: #fee2e2; border-color: #fca5a5; color: #991b1b !important; }
+.vis-custom-time { background-color: #ff4a1c !important; width: 2px !important; }
+.vis-custom-time > .vis-custom-time-marker { background-color: #ff4a1c !important; color: #fff; font-size: 11px; }
+.vis-labelset .vis-label .vis-inner { font-weight: 600; color: #1B2430; padding: 6px 8px; }
+.vis-time-axis .vis-text { color: #5B6675; }
+
+.pulse { animation: pulse 1.6s ease-in-out infinite; }
+@keyframes pulse { 0%,100% { opacity: 1 } 50% { opacity: .55 } }

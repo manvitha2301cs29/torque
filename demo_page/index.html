@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Torque live demo</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Sofia+Sans+Condensed:wght@600;800&family=Instrument+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a calm engineering demo for hackathon judges — clear, factual, no hype.
+   IDEA: the workshop's dispatch board — a bay-by-hour planning board that redraws itself after every event.
+   PICTURE: the live board (Gantt of bays × time) with a red "now" line, large, at the top.
+   COLOUR and TYPE: white ground, black ink, concrete planes, vermilion for emergencies and the now line; Sofia Sans Condensed + Instrument Sans.
+   LAYOUT: title + stepper, then board full width, metrics strip, then story / agent log / messages in columns. */
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#121110);--ink:light-dark(#111111,#ecebe8);--mut:light-dark(#5d5d58,#a3a29d);
+--plane:light-dark(#ecece8,#1f1e1c);--line:light-dark(#d8d8d4,#34332f);--hot:#ff4a1c;
+--wait:light-dark(#1f1f1f,#e7e6e2);--waitInk:light-dark(#fff,#111);--drop:light-dark(#6b6b66,#8d8c86);
+--fleet:light-dark(#2f5d8a,#6f9fd0);--int:light-dark(#b9b9b3,#4a4944);--done:light-dark(#d9d9d4,#2c2b28)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Instrument Sans",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Sofia Sans Condensed","Arial Narrow",sans-serif;line-height:1.05;margin:0;text-wrap:balance}
+h1{font-size:clamp(32px,4.4vw,48px);font-weight:800}
+h2{font-size:26px;font-weight:800}
+h3{font-size:19px;font-weight:600}
+.band{padding:clamp(20px,3vw,40px) max(4vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.top{display:flex;flex-wrap:wrap;gap:16px 32px;align-items:end;justify-content:space-between}
+.sub{color:var(--mut);margin:8px 0 0;max-width:62ch}
+.ctrl{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+button{font:600 15px "Instrument Sans",sans-serif;min-height:44px;padding:0 16px;border:1.5px solid var(--ink);background:var(--bg);color:var(--ink);border-radius:6px;cursor:pointer}
+button.pri{background:var(--ink);color:var(--bg)}
+button:disabled{opacity:.35;cursor:default}
+button:focus-visible,.dot:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+.steps{display:flex;gap:6px;overflow-x:auto;padding:14px 0 4px;scroll-snap-type:x mandatory}
+.dot{flex:none;scroll-snap-align:start;border:0;background:var(--plane);color:var(--ink);min-height:44px;padding:6px 12px;border-radius:6px;font:500 13px "Instrument Sans",system-ui,sans-serif;text-align:left;cursor:pointer;max-width:190px}
+.dot b{display:block;font-size:12px;color:var(--mut);font-weight:500}
+.dot.on{background:var(--ink);color:var(--bg)}.dot.on b{color:var(--bg);opacity:.7}
+.board{background:var(--plane);border-radius:10px;padding:14px 14px 10px}
+.bhead{display:flex;justify-content:space-between;gap:12px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
+.seg{display:flex;border:1.5px solid var(--ink);border-radius:6px;overflow:hidden}
+.seg button{border:0;border-radius:0;min-height:38px}
+.seg button.on{background:var(--ink);color:var(--bg)}
+.gantt{position:relative;overflow-x:auto}
+.ginner{min-width:760px;position:relative}
+.row{display:grid;grid-template-columns:88px 1fr;align-items:stretch;border-top:1px solid var(--line)}
+.rl{font:600 13px "Instrument Sans",system-ui,sans-serif;padding:8px 6px 8px 0;display:flex;align-items:center}
+.lane{position:relative;height:46px}
+.blk{position:absolute;top:6px;height:34px;border-radius:4px;padding:2px 6px;font-size:11.5px;line-height:1.25;overflow:hidden;white-space:nowrap;background:var(--wait);color:var(--waitInk);transition:left .5s ease,width .5s ease}
+.blk small{display:block;opacity:.75;font-size:11px}
+.blk.dropoff{background:var(--drop);color:#fff}.blk.fleet{background:var(--fleet);color:#fff}
+.blk.internal{background:var(--int);color:var(--ink)}
+.blk.emg{background:var(--hot);color:#fff}
+.blk.done{background:var(--done);color:var(--mut)}
+.blk.running{box-shadow:inset 0 0 0 2px var(--ink)}
+.blk.moved{outline:2px dashed var(--hot);outline-offset:1px}
+.axis{display:grid;grid-template-columns:88px 1fr}
+.ticks{position:relative;height:20px;font-size:12px;color:var(--mut)}
+.ticks span{position:absolute;transform:translateX(-50%);white-space:nowrap}
+.now{position:absolute;top:0;bottom:0;width:2px;background:var(--hot);pointer-events:none;transition:left .5s ease}
+.now::after{content:attr(data-t);position:absolute;bottom:2px;left:4px;font:600 11px "Instrument Sans",system-ui,sans-serif;background:var(--plane);padding:0 3px;color:var(--hot);white-space:nowrap}
+.legend{display:flex;flex-wrap:wrap;gap:14px;font-size:13px;color:var(--mut);margin-top:10px}
+.legend i{display:inline-block;width:14px;height:10px;border-radius:2px;margin-right:6px;vertical-align:middle}
+.mets{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:1px;background:var(--line);border:1px solid var(--line);border-radius:10px;overflow:hidden;margin-top:18px}
+.met{background:var(--bg);padding:12px 14px}
+.met .v{font:800 30px "Sofia Sans Condensed",sans-serif;white-space:nowrap}
+.met .l{font-size:13px;color:var(--mut)}
+.met .d{font-size:12px;font-weight:600;white-space:nowrap}
+.up{color:#1d8a4a}.dn{color:var(--hot)}
+.cols{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr) minmax(0,.9fr);gap:28px;margin-top:26px}
+.story p{margin:10px 0 0}
+.card{border:1.5px solid var(--ink);border-radius:10px;padding:14px;margin-top:14px}
+.card.hot{border-color:var(--hot)}
+.card h3{margin-bottom:6px}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:14px}
+.kv dt{color:var(--mut)}.kv dd{margin:0}
+.log{list-style:none;margin:10px 0 0;padding:0;max-height:440px;overflow:auto;font-size:14px}
+.log li{display:grid;grid-template-columns:66px 1fr;gap:8px;padding:7px 0;border-top:1px solid var(--line)}
+.tag{font:600 11px "Instrument Sans",system-ui,sans-serif;background:var(--plane);border-radius:4px;padding:2px 6px;height:fit-content;text-align:center;white-space:nowrap}
+.tag.A6,.tag.A4,.tag.A3{background:var(--ink);color:var(--bg)}
+.tag.A8a,.tag.A7{background:var(--hot);color:#fff}
+.msg{background:var(--plane);border-radius:10px 10px 10px 2px;padding:10px 12px;margin-top:10px;font-size:14px}
+.msg b{display:block;font-size:12px;color:var(--mut);font-weight:600}
+.empty{color:var(--mut);font-size:14px;margin-top:10px}
+table{border-collapse:collapse;width:100%;font-size:14px;margin-top:10px}
+th,td{text-align:left;padding:7px 8px;border-top:1px solid var(--line);vertical-align:top}
+th{font-weight:600;color:var(--mut);font-size:13px}
+td.n{text-align:right;white-space:nowrap}
+.foot{color:var(--mut);font-size:13px}
+.foot code{background:var(--plane);padding:1px 5px;border-radius:4px}
+@media(max-width:980px){.cols{grid-template-columns:1fr}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal}.stack td:empty{display:none}}
+@media(prefers-reduced-motion:reduce){.blk,.now{transition:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header class="band"><div class="wrap">
+  <div class="top">
+    <div>
+      <h1>Torque replans a workshop day, live</h1>
+      <p class="sub">A replay of one day run by the real engine: 9 agents and an OR-Tools CP-SAT optimizer. Eight cars, 30 operations, five disruptions. Step through it, or press play.</p>
+    </div>
+    <div class="ctrl">
+      <button id="prev" aria-label="Previous step">← Back</button>
+      <button id="play" class="pri">▶ Play</button>
+      <button id="next" aria-label="Next step">Next →</button>
+    </div>
+  </div>
+  <nav class="steps" id="steps" aria-label="Demo steps"></nav>
+</div></header>
+
+<main class="band" style="padding-top:0"><div class="wrap">
+  <section class="board" aria-label="Plan board">
+    <div class="bhead">
+      <h2 id="stitle">Loading…</h2>
+      <div class="seg" role="group" aria-label="Board rows">
+        <button id="vBay" class="on">By bay</button><button id="vTech">By technician</button>
+      </div>
+    </div>
+    <div class="gantt"><div class="ginner" id="gantt"></div></div>
+    <div class="legend">
+      <span><i style="background:var(--wait)"></i>Waiting customer</span>
+      <span><i style="background:var(--drop)"></i>Drop-off</span>
+      <span><i style="background:var(--fleet)"></i>Fleet (SLA)</span>
+      <span><i style="background:var(--int)"></i>Internal / used car (pausable)</span>
+      <span><i style="background:var(--hot)"></i>Emergency walk-in</span>
+      <span><i style="background:var(--done)"></i>Done</span>
+      <span><i style="outline:2px dashed var(--hot);background:transparent"></i>Moved by this replan</span>
+    </div>
+  </section>
+
+  <section class="mets" id="mets" aria-label="Metrics"></section>
+
+  <section class="cols">
+    <div class="story">
+      <h2>What just happened</h2>
+      <p id="story"></p>
+      <div id="extra"></div>
+    </div>
+    <div>
+      <h2>Agent log</h2>
+      <ul class="log" id="log"></ul>
+    </div>
+    <div>
+      <h2>Messages sent</h2>
+      <div id="msgs"></div>
+    </div>
+  </section>
+
+  <section style="margin-top:34px">
+    <h2>Cars today</h2>
+    <table class="stack"><thead><tr><th>Car</th><th>Customer</th><th>Type</th><th>Promised</th><th>Ready (planned / actual)</th><th>Status</th></tr></thead><tbody id="cars"></tbody></table>
+  </section>
+
+  <p class="foot" style="margin-top:28px">Recorded from the Torque prototype (<code>python -m torque.record_demo</code>) with realistic job-time noise; messages are simulated WhatsApp. No-show risk uses booking history only (lead time, slot, reminder reply, reschedules), never who the customer is. Ghost plans are phase 2 and not shown. Customer names are sample data.</p>
+</div></main>
+
+<script>
+{
+const AG={A1:'1 Intake',A2:'2 Orchestrator',A3:'3 Technician',A4:'4 Parts',A5:'5 No-show',A6:'6 Walk-in',A7:'7 Optimizer',A8a:'8a Guardian',A8b:'8b Messenger',A9:'9 Feedback',GATE:'Gate',SYS:'Clock'};
+const T0=0,T1=540;
+let D=null,i=0,view='bay',timer=null;
+const $=id=>document.getElementById(id);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const clk=m=>{const h=9+Math.floor(m/60),mm=String(m%60).padStart(2,'0');const hh=h>12?h-12:h;return `${hh}:${mm} ${h>=12?'pm':'am'}`};
+const pct=m=>((Math.max(T0,Math.min(T1,m))-T0)/(T1-T0)*100);
+const inr=v=>'₹'+Number(v).toLocaleString('en-IN');
+
+function stepsNav(){
+  $('steps').innerHTML=D.steps.map((s,k)=>`<button class="dot" data-k="${k}"><b>Step ${k+1}</b>${esc(s.title.replace(/^[^—]*— /,''))}</button>`).join('');
+  $('steps').querySelectorAll('.dot').forEach(b=>b.addEventListener('click',()=>{stop();go(+b.dataset.k)}));
+}
+
+function gantt(s,prev){
+  const rows=view==='bay'?[...D.bays.map(b=>({id:b.id,name:b.name})),{id:null,name:'Road'}]:D.techs.map(t=>({id:t.id,name:t.name}));
+  const key=view==='bay'?'bay':'tech';
+  const before={};(prev?prev.blocks:[]).forEach(b=>before[b.id]=b);
+  const ticks=[];for(let m=0;m<=T1;m+=60)ticks.push(`<span style="left:${pct(m)}%">${clk(m).replace(':00','')}</span>`);
+  const lane=r=>s.blocks.filter(b=>(b[key]??null)===r.id&&b.start!=null).map(b=>{
+    const p=before[b.id];const moved=p&&b.status==='waiting'&&(p.start!==b.start||p[key]!==b[key]);
+    const cls=['blk',b.type,b.emergency?'emg':'',b.status,moved?'moved':''].join(' ');
+    const w=Math.max(pct(b.end)-pct(b.start),0.6);
+    const tip=`${b.car} (${b.customer}) — ${b.name}, ${clk(b.start)}–${clk(b.end)}${b.tools&&b.tools.length?', tools: '+b.tools.join(', '):''}`;
+    return `<div class="${cls}" style="left:${pct(b.start)}%;width:${w}%" title="${esc(tip)}">${esc(b.car)}<small>${esc(b.name)}</small></div>`}).join('');
+  $('gantt').innerHTML=`<div class="axis"><div></div><div class="ticks">${ticks.join('')}</div></div>`+
+    rows.map(r=>`<div class="row"><div class="rl">${esc(r.name)}</div><div class="lane">${lane(r)}</div></div>`).join('')+
+    `<div class="axis" style="position:absolute;inset:0;pointer-events:none"><div></div><div style="position:relative"><div class="now" style="left:${pct(s.now)}%" data-t="${esc(s.clock)}"></div></div></div>`;
+}
+
+function mets(s,prev){
+  const m=s.metrics,p=prev?prev.metrics:null;
+  const d=(k,good,fmt=v=>v,suf='')=>{if(!p)return'';const x=+(m[k]-p[k]).toFixed(1);if(!x)return'';const ok=good==='up'?x>0:x<0;return `<div class="d ${ok?'up':'dn'}">${x>0?'+':''}${fmt(x)}${suf} vs last step</div>`};
+  const it=[
+    ['Technician productivity',m.tech_productivity+'%',d('tech_productivity','up',v=>v,' pts')],
+    ['Bay utilization',m.bay_utilization+'%',d('bay_utilization','up',v=>v,' pts')],
+    ['Waiting customers on time',esc(m.waiters_on_time),''],
+    ['All cars on time',m.on_time_pct+'%',d('on_time_pct','up',v=>v,' pts')],
+    ['Worst lateness',m.worst_lateness+' min',d('worst_lateness','down',v=>v,' min')],
+    ['Profit today',inr(m.profit),d('profit','up',inr)],
+    ['Last replan',m.last_solve_s+' s','']];
+  $('mets').innerHTML=it.map(([l,v,dd])=>`<div class="met"><div class="l">${l}</div><div class="v">${v}</div>${dd}</div>`).join('');
+}
+
+function ripple(r){
+  if(!r)return'';
+  const del=(r.delayed||[]).filter(x=>x.type!=='internal');
+  return `<dl class="kv"><dt>Customers delayed</dt><dd>${del.length?del.map(x=>`${esc(x.customer)} +${x.minutes} min (now ${esc(x.new_finish)})`).join('<br>'):'none'}</dd>
+  <dt>Newly late</dt><dd>${(r.newly_late||[]).length||'none'}</dd><dt>Operations moved</dt><dd>${r.ops_moved}</dd>
+  <dt>Cost change</dt><dd>${inr(r.cost_delta)}</dd></dl>`;
+}
+
+function extra(s){
+  let h='';
+  if(s.quote){const q=s.quote;h+=`<div class="card hot"><h3>Live quote: ${esc(q.car)} — ${q.urgent?'urgent':'normal'} (${esc(q.category)}, ${esc(q.classified_by)})</h3>
+    <dl class="kv"><dt>Starts</dt><dd>${esc(q.start_clock)}</dd><dt>Ready by</dt><dd>${esc(q.finish_clock)}</dd><dt>Steps</dt><dd>${esc(q.steps.join(' → '))}</dd>
+    ${q.buffer?`<dt>Elastic buffer</dt><dd>pause “${esc(q.buffer.op)}” on the ${esc(q.buffer.car)}</dd>`:''}<dt>Quoted in</dt><dd>${q.seconds} s</dd></dl>
+    <h3 style="margin-top:12px">Ripple score</h3>${ripple(q.ripple)}</div>`}
+  if(s.why){h+=`<div class="card"><h3>Answer</h3><p style="margin:0">${esc(s.why.text)}</p>${s.why.ripple?'<h3 style="margin-top:12px">Ripple if forced</h3>'+ripple(s.why.ripple):''}</div>`}
+  if(s.approval_needed){h+=`<div class="card hot"><h3>Guardian asked the manager</h3><p style="margin:0">This change moved too much, so Agent 8a held it for approval instead of applying it silently.</p></div>`}
+  if(s.eod){h+=`<div class="card"><h3>Agent 9 routed feedback</h3><table class="stack"><thead><tr><th>To agent</th><th>Signal</th><th>Update</th><th>Live?</th></tr></thead><tbody>${
+    s.eod.map(r=>`<tr><td>${esc(r.agent)}</td><td>${esc(r.signal)}</td><td>${esc(r.update)}</td><td>${r.live?'Yes, won on simulated days':'No'}</td></tr>`).join('')}</tbody></table></div>`}
+  $('extra').innerHTML=h;
+}
+
+function go(k){
+  i=Math.max(0,Math.min(D.steps.length-1,k));
+  const s=D.steps[i],prev=i?D.steps[i-1]:null;
+  $('stitle').textContent=s.title;
+  $('story').textContent=s.story;
+  gantt(s,prev);mets(s,prev);extra(s);
+  $('log').innerHTML=s.log.length?s.log.map(l=>`<li><span class="tag ${esc(l.a)}" title="${esc(AG[l.a]||l.a)}">${esc(/^A\d/.test(l.a)?'Agent '+l.a.slice(1):(AG[l.a]||l.a))}</span><span>${esc(l.t)}</span></li>`).join(''):'<li class="empty">Nothing new.</li>';
+  $('msgs').innerHTML=s.msgs.length?s.msgs.slice(-6).map(m=>`<div class="msg"><b>To ${esc(m.to)} · ${esc(m.time)}</b>${esc(m.text)}</div>`).join(''):'<p class="empty">No messages at this step.</p>';
+  $('cars').innerHTML=s.jobs.map(j=>`<tr><td>${esc(j.car)}</td><td>${esc(j.customer)}${j.no_show_risk>=.2?` <span class="tag">no-show risk ${Math.round(j.no_show_risk*100)}%</span>`:''}</td><td>${esc(j.type)}</td><td class="n">${esc(j.promised_clock||'—')}</td><td class="n">${esc(j.finish_clock||'—')}${j.late>0?` <span class="dn">(+${j.late} min)</span>`:''}</td><td>${esc(j.status)}${j.rating?(j.rating==='up'?' · rated on time':' · rated late'):''}</td></tr>`).join('');
+  document.querySelectorAll('.dot').forEach((b,n)=>{b.classList.toggle('on',n===i);if(n===i)b.scrollIntoView({block:'nearest',inline:'nearest'})});
+  $('prev').disabled=i===0;$('next').disabled=i===D.steps.length-1;
+}
+function stop(){if(timer){clearInterval(timer);timer=null;$('play').textContent='▶ Play'}}
+$('prev').addEventListener('click',()=>{stop();go(i-1)});
+$('next').addEventListener('click',()=>{stop();go(i+1)});
+$('play').addEventListener('click',()=>{if(timer)return stop();if(i===D.steps.length-1)go(0);$('play').textContent='❚❚ Pause';timer=setInterval(()=>{if(i>=D.steps.length-1)return stop();go(i+1)},4200)});
+document.addEventListener('keydown',e=>{if(e.target.closest('input,textarea'))return;if(e.key==='ArrowRight'){stop();go(i+1)}if(e.key==='ArrowLeft'){stop();go(i-1)}});
+$('vBay').addEventListener('click',()=>{view='bay';$('vBay').classList.add('on');$('vTech').classList.remove('on');go(i)});
+$('vTech').addEventListener('click',()=>{view='tech';$('vTech').classList.add('on');$('vBay').classList.remove('on');go(i)});
+fetch('demo.json').then(r=>r.json()).then(d=>{D=d;stepsNav();go(0)}).catch(()=>{$('stitle').textContent='Could not load the demo data.'});
+}
+</script>
+</body>
+</html>

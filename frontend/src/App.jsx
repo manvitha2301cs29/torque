@@ -1,0 +1,515 @@
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import Gantt from "./Gantt.jsx";
+import { api, clock, openLive } from "./api";
+import { Logo } from "./Login.jsx";
+
+const AGENT_COLORS = {
+  A1: "bg-blue-100 text-blue-800", A2: "bg-slate-200 text-slate-700", A3: "bg-violet-100 text-violet-800",
+  A4: "bg-violet-100 text-violet-800", A5: "bg-violet-100 text-violet-800", A6: "bg-blue-100 text-blue-800",
+  A7: "bg-teal-100 text-teal-800", A8a: "bg-blue-100 text-blue-800", A8b: "bg-blue-100 text-blue-800",
+  A9: "bg-pink-100 text-pink-800", GATE: "bg-teal-50 text-teal-700", WD: "bg-pink-100 text-pink-800",
+  SYS: "bg-slate-100 text-slate-600",
+};
+
+const EXAMPLES = [
+  "Ravi ki Swift ka water pump nahi hai, part missing",
+  "Arun road test pe ja raha hai, aadha ghanta",
+  "Vikram nahi aaya, no show",
+  "Walk-in: brakes failed, car not stopping properly",
+  "Pooja ki Baleno mein rear wiper motor bhi chahiye, ₹1800",
+  "Arun wapas aa gaya",
+  "दीपा आधा घंटा ब्रेक पे जा रही है",
+];
+
+function Card({ title, children, right, className = "" }) {
+  return (
+    <div className={`bg-white rounded-xl border border-slate-200 shadow-sm ${className}`}>
+      {title && (
+        <div className="flex items-center justify-between px-4 pt-3 pb-2">
+          <h3 className="text-[13px] font-semibold text-slate-700">{title}</h3>
+          {right}
+        </div>
+      )}
+      <div className="px-4 pb-3">{children}</div>
+    </div>
+  );
+}
+
+function Metric({ label, value, sub, good }) {
+  return (
+    <div className="bg-white rounded-xl border border-slate-200 px-4 py-2.5 shadow-sm min-w-0">
+      <div className="text-[11px] text-slate-500 truncate">{label}</div>
+      <div className={`text-xl font-bold ${good === false ? "text-cred" : good ? "text-teal" : "text-navy"}`}>{value}</div>
+      {sub && <div className="text-[10.5px] text-slate-400 truncate">{sub}</div>}
+    </div>
+  );
+}
+
+function Btn({ children, onClick, kind = "default", disabled, className = "" }) {
+  const k = {
+    default: "bg-white border-slate-300 text-slate-700 hover:bg-slate-50",
+    primary: "bg-teal border-teal text-white hover:brightness-110",
+    dark: "bg-navy border-navy text-white hover:brightness-125",
+    danger: "bg-cred border-cred text-white hover:brightness-110",
+    amber: "bg-amber border-amber text-white hover:brightness-105",
+  }[kind];
+  return (
+    <button disabled={disabled} onClick={onClick}
+      className={`px-3 py-1.5 rounded-lg border text-[12.5px] font-semibold transition disabled:opacity-40 ${k} ${className}`}>
+      {children}
+    </button>
+  );
+}
+
+function Ripple({ r }) {
+  if (!r) return null;
+  const cust = (r.delayed || []).filter((d) => d.type !== "internal");
+  return (
+    <div className="text-[12px] text-slate-600 space-y-1">
+      <div className="flex gap-3 flex-wrap">
+        <span><b>{cust.length}</b> customer(s) finish later</span>
+        <span><b>{r.newly_late?.length || 0}</b> become late</span>
+        <span><b>{r.techs_reassigned}</b> reassigned</span>
+        <span>cost change <b className={r.cost_delta > 0 ? "text-cred" : "text-teal"}>₹{r.cost_delta.toLocaleString("en-IN")}</b></span>
+      </div>
+      {cust.length > 0 && (
+        <div className="text-[11.5px] text-slate-500">
+          {cust.slice(0, 5).map((d) => `${d.customer} +${d.minutes} min (now ${d.new_finish})`).join(" · ")}
+        </div>
+      )}
+      {r.postponed?.length > 0 && <div className="text-cred text-[11.5px]">Moved to tomorrow: {r.postponed.map((p) => p.customer).join(", ")}</div>}
+    </div>
+  );
+}
+
+export default function App({ user, token, onLogout, embedded = false }) {
+  const [snap, setSnap] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState(null);
+  const [view, setView] = useState("bay");
+  const [text, setText] = useState("");
+  const [selected, setSelected] = useState(null);
+  const [playing, setPlaying] = useState(false);
+  const [tab, setTab] = useState("cars");
+  const [bench, setBench] = useState(null);
+  const [eod, setEod] = useState(null);
+  const [whyText, setWhyText] = useState(null);
+  const [listening, setListening] = useState(false);
+  const busyRef = useRef(false);
+
+  const run = async (fn) => {
+    if (busyRef.current) return;
+    busyRef.current = true; setBusy(true); setErr(null);
+    try {
+      const s = await fn();
+      if (s && s.blocks) setSnap(s);
+      return s;
+    } catch (e) { setErr(e.message); }
+    finally { busyRef.current = false; setBusy(false); }
+  };
+
+  useEffect(() => { run(api.state); api.benchmark().then(setBench).catch(() => {}); }, []);
+
+  // live updates over WebSocket (signed with the manager's token)
+  useEffect(() => openLive(token, (d) => { if (!busyRef.current && d.blocks) setSnap(d); }), [token]);
+
+  // auto-play: 5 workshop minutes every 0.8 s
+  useEffect(() => {
+    if (!playing) return;
+    const id = setInterval(() => {
+      if (snap && snap.now >= 540) { setPlaying(false); return; }
+      if (!busyRef.current && !snap?.pending && !Object.keys(snap?.quotes || {}).length) run(() => api.advance(5));
+    }, 800);
+    return () => clearInterval(id);
+  }, [playing, snap]);
+
+  const sendText = async (t) => {
+    const msg = (t ?? text).trim();
+    if (!msg) return;
+    setText("");
+    await run(() => api.intake(msg));
+  };
+
+  const mic = () => {
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) { setErr("Voice needs Chrome or Edge (Web Speech API). You can also type."); return; }
+    const r = new SR();
+    r.lang = /[\u0900-\u097F]/.test(text) ? "hi-IN" : "en-IN"; r.interimResults = false;
+    r.onstart = () => setListening(true);
+    r.onend = () => setListening(false);
+    r.onresult = (e) => { const t = e.results[0][0].transcript; setText(t); sendText(t); };
+    r.start();
+  };
+
+  const sel = useMemo(() => snap?.blocks.find((b) => b.id === selected), [snap, selected]);
+  const notArrived = useMemo(() => (snap?.jobs || []).filter((j) => j.status === "booked" && j.type !== "internal"), [snap]);
+  const withParts = useMemo(() => (snap?.jobs || []).filter((j) => j.ops.some((o) => o.parts?.length && ["waiting", "running"].includes(o.status))), [snap]);
+  const inShop = useMemo(() => (snap?.jobs || []).filter((j) => j.status === "arrived" && j.type !== "internal"), [snap]);
+
+  if (!snap) return <div className="p-10 text-slate-500">{err ? `Can't reach the backend: ${err}` : "Loading Torque…"}</div>;
+  const m = snap.metrics;
+  const quotes = Object.values(snap.quotes || {});
+
+  return (
+    <div className="min-h-screen flex flex-col">
+      {/* header */}
+      <header className="bg-navy text-white px-5 py-3 flex flex-wrap items-center gap-x-5 gap-y-2">
+        <div className="flex items-center gap-2.5">
+          <Logo size={28} />
+          <div>
+            <div className="font-display text-[22px] font-bold leading-none">Torque</div>
+            <div className="text-[11px] text-[#a8a7a2]">Patna Motors · 9 agents · plan v{snap.plan_version}</div>
+          </div>
+        </div>
+        {!embedded && (
+          <nav className="flex gap-1 text-[13px]" aria-label="Manager">
+            <span className="px-3 py-1.5 rounded-md bg-navy2 font-semibold">Today</span>
+            <a href="#presenter" className="px-3 py-1.5 rounded-md text-[#c9c8c3] hover:text-white">Presenter view</a>
+          </nav>
+        )}
+        <div className="ml-auto flex items-center gap-2">
+          <span className={`text-[11px] px-2 py-1 rounded-md ${snap.llm ? "bg-teal/20 text-teal-200" : "bg-white/10 text-slate-300"}`}>
+            Claude: {snap.llm ? "on" : "off (rule fallback)"}
+          </span>
+          <div className="text-right mr-2">
+            <div className="text-[26px] font-bold leading-none tabular-nums">{snap.clock}</div>
+            <div className="text-[10.5px] text-slate-400">workshop clock</div>
+          </div>
+          <Btn kind={playing ? "amber" : "primary"} onClick={() => setPlaying(!playing)} disabled={snap.now >= 540}>
+            {playing ? "❚❚ Pause" : "▶ Play"}
+          </Btn>
+          <Btn onClick={() => run(() => api.advance(15))} disabled={busy || snap.now >= 540}>+15 min</Btn>
+          <Btn onClick={() => run(() => api.advance(60))} disabled={busy || snap.now >= 540}>+1 hr</Btn>
+          <Btn kind="dark" className="border-white/30" onClick={() => { setPlaying(false); setEod(null); setWhyText(null); setSelected(null); run(api.reset); }}>Reset day</Btn>
+          <Btn kind="amber" onClick={async () => { setPlaying(false); const r = await run(api.endOfDay); if (r) { setEod(r.result); setTab("learning"); } }} disabled={busy}>
+            End of day · Agent 9
+          </Btn>
+          {!embedded && user && (
+            <span className="flex items-center gap-2 ml-2 pl-3 border-l border-white/20 text-[13px]">
+              <span className="text-[#c9c8c3]">{user.name} (manager)</span>
+              <button onClick={onLogout} className="underline">Sign out</button>
+            </span>
+          )}
+        </div>
+      </header>
+
+      {err && <div className="bg-red-50 text-cred text-[12.5px] px-5 py-1.5 border-b border-red-200">{err}</div>}
+
+      {/* metrics */}
+      <div className="grid grid-cols-7 gap-3 px-5 pt-3">
+        <Metric label="Technician productivity" value={`${m.tech_productivity}%`} sub="busy ÷ available time" />
+        <Metric label="Bay utilization" value={`${m.bay_utilization}%`} sub="service bays, full day" />
+        <Metric label="Waiting customers on time" value={m.waiters_on_time} good={m.waiters_on_time_pct >= 100} sub="projected" />
+        <Metric label="All cars on time" value={`${m.on_time_pct}%`} good={m.on_time_pct >= 95} sub="projected" />
+        <Metric label="Worst lateness" value={`${m.worst_lateness} min`} good={m.worst_lateness === 0} />
+        <Metric label="Profit today" value={`₹${(m.profit / 1000).toFixed(1)}k`} sub={`penalties ₹${m.penalties.toLocaleString("en-IN")}`} />
+        <Metric label="Last re-plan" value={m.last_solve_s != null ? `${m.last_solve_s.toFixed(2)} s` : "–"} good={m.last_solve_s != null && m.last_solve_s <= 2} sub={`avg ${m.avg_solve_s}s · CP-SAT`} />
+      </div>
+
+      <div className="flex-1 grid grid-cols-12 gap-3 p-5 pt-3 min-h-0">
+        {/* left: gantt + bottom tabs */}
+        <div className="col-span-8 flex flex-col gap-3 min-h-0">
+          <Card title="Live plan" right={
+            <div className="flex items-center gap-3">
+              <div className="flex gap-2 text-[10.5px] text-slate-500">
+                <span className="flex items-center gap-1"><i className="w-2.5 h-2.5 rounded-sm bg-amber inline-block" />waiting customer</span>
+                <span className="flex items-center gap-1"><i className="w-2.5 h-2.5 rounded-sm bg-cblue inline-block" />drop-off</span>
+                <span className="flex items-center gap-1"><i className="w-2.5 h-2.5 rounded-sm bg-cpurple inline-block" />fleet</span>
+                <span className="flex items-center gap-1"><i className="w-2.5 h-2.5 rounded-sm bg-cred inline-block" />emergency</span>
+                <span className="flex items-center gap-1"><i className="w-2.5 h-2.5 rounded-sm bg-slate-400 inline-block" />internal (pausable)</span>
+                <span>faded = done · teal ring = running · striped = planned</span>
+              </div>
+              <div className="flex bg-slate-100 rounded-lg p-0.5">
+                {["bay", "tech"].map((v) => (
+                  <button key={v} onClick={() => setView(v)}
+                    className={`px-2.5 py-1 text-[11.5px] rounded-md font-semibold ${view === v ? "bg-white shadow text-navy" : "text-slate-500"}`}>
+                    {v === "bay" ? "By bay" : "By technician"}
+                  </button>
+                ))}
+              </div>
+            </div>
+          }>
+            <div className="h-[330px]"><Gantt snap={snap} view={view} selected={selected} onSelect={(id) => { setSelected(id); setWhyText(null); }} /></div>
+            {snap.unplanned?.length > 0 && <div className="text-[11.5px] text-cred mt-1">Not planned today: {snap.unplanned.join(", ")}</div>}
+          </Card>
+
+          <Card className="flex-1 min-h-0" title={
+            <div className="flex gap-1">
+              {[["cars", "Cars today"], ["messages", `Messages (${snap.messages.length})`], ["bench", "Benchmark"], ["learning", "End-of-day learning"]].map(([k, l]) => (
+                <button key={k} onClick={() => setTab(k)} className={`px-3 py-1 rounded-md text-[12px] font-semibold ${tab === k ? "bg-navy text-white" : "text-slate-500 hover:bg-slate-100"}`}>{l}</button>
+              ))}
+            </div>
+          }>
+            <div className="max-h-[260px] overflow-auto">
+              {tab === "cars" && (
+                <table className="w-full text-[12px]">
+                  <thead className="text-slate-500 text-left sticky top-0 bg-white">
+                    <tr><th className="py-1">Car</th><th>Customer</th><th>Type</th><th>Status</th><th>Promised</th><th>Projected</th><th>Late</th><th>No-show risk</th><th>Ready on time?</th></tr>
+                  </thead>
+                  <tbody>
+                    {snap.jobs.map((j) => (
+                      <tr key={j.id} className="border-t border-slate-100">
+                        <td className="py-1 font-semibold">{j.emergency && "🚨 "}{j.car}</td>
+                        <td>{j.customer}</td>
+                        <td className="capitalize">{j.type}</td>
+                        <td className={j.status === "cancelled" ? "text-cred" : ""}>{j.status === "cancelled" ? "no-show" : j.status}</td>
+                        <td>{j.promised_clock}</td>
+                        <td>{j.finish_clock}</td>
+                        <td className={j.late ? "text-cred font-semibold" : "text-teal"}>{j.late == null ? "–" : j.late ? `${j.late} min` : "on time"}</td>
+                        <td>{j.type === "internal" ? "–" : `${Math.round(j.no_show_risk * 100)}%`}</td>
+                        <td>
+                          {j.status === "done" && j.type !== "internal" ? (
+                            j.rating ? (j.rating === "up" ? "👍" : "👎") : (
+                              <span className="flex gap-1">
+                                <button className="px-1.5 rounded bg-slate-100" onClick={() => run(() => api.rate(j.id, "up"))}>👍</button>
+                                <button className="px-1.5 rounded bg-slate-100" onClick={() => run(() => api.rate(j.id, "down"))}>👎</button>
+                              </span>)
+                          ) : "–"}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+              {tab === "messages" && (
+                <div className="space-y-1.5">
+                  {[...snap.messages].reverse().map((x, i) => (
+                    <div key={i} className="text-[12px] flex gap-2">
+                      <span className="text-slate-400 w-16 shrink-0">{x.time}</span>
+                      <span className="text-[10.5px] px-1.5 py-0.5 rounded bg-green-50 text-green-700 h-fit shrink-0">{x.role} · {x.to}</span>
+                      <span className="text-slate-700">{x.text}</span>
+                    </div>
+                  ))}
+                  {!snap.messages.length && <div className="text-slate-400 text-[12px]">No messages yet.</div>}
+                </div>
+              )}
+              {tab === "bench" && <Benchmark bench={bench} />}
+              {tab === "learning" && (
+                eod ? (
+                  <div className="text-[12.5px] space-y-2">
+                    {eod.validated && (
+                      <div className={`p-2 rounded-lg ${eod.accepted ? "bg-teal-50 text-teal-800" : "bg-amber-50 text-amber-800"}`}>
+                        Tested on simulated days: current settings ₹{eod.score_current?.toLocaleString("en-IN")} vs proposed ₹{eod.score_proposed?.toLocaleString("en-IN")} →
+                        <b> {eod.accepted ? "updates went live" : "updates rejected"}</b>
+                      </div>
+                    )}
+                    <table className="w-full">
+                      <thead className="text-slate-500 text-left"><tr><th>Routed to</th><th>Signal</th><th>Update</th><th>Live</th></tr></thead>
+                      <tbody>{eod.report.map((r, i) => (
+                        <tr key={i} className="border-t border-slate-100"><td className="py-1 font-semibold">Agent {r.agent}</td><td>{r.signal}</td><td>{r.update}</td><td>{r.live ? "✅" : "—"}</td></tr>
+                      ))}</tbody>
+                    </table>
+                  </div>
+                ) : <div className="text-slate-400 text-[12px]">Run “End of day · Agent 9” to see what the system learns from today.</div>
+              )}
+            </div>
+          </Card>
+        </div>
+
+        {/* right column */}
+        <div className="col-span-4 flex flex-col gap-3 min-h-0">
+          <Card title="Tell Torque what happened" right={<span className="text-[10.5px] text-slate-400">Agent 1 · Intake</span>}>
+            <div className="flex gap-2">
+              <input value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === "Enter" && sendText()}
+                placeholder="Type or speak: English, Hindi or Hinglish…" className="flex-1 border border-slate-300 rounded-lg px-3 py-1.5 text-[13px] outline-none focus:border-teal" />
+              <Btn onClick={mic} kind={listening ? "danger" : "default"} className={listening ? "pulse" : ""}>{listening ? "● Listening" : "🎤"}</Btn>
+              <Btn kind="primary" onClick={() => sendText()} disabled={busy}>Send</Btn>
+            </div>
+            <div className="flex flex-wrap gap-1.5 mt-2">
+              {EXAMPLES.map((x) => (
+                <button key={x} onClick={() => sendText(x)} disabled={busy}
+                  className="text-[11px] px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 hover:bg-slate-200">{x}</button>
+              ))}
+            </div>
+          </Card>
+
+          <QuickActions snap={snap} busy={busy} run={run} notArrived={notArrived} withParts={withParts} inShop={inShop} />
+
+          {snap.pending && (
+            <Card title="⚠ Guardian: approval needed" className="border-amber ring-2 ring-amber/40">
+              <div className="text-[12.5px] mb-1"><b>{snap.pending.reason}</b> — {snap.pending.why}</div>
+              <Ripple r={snap.pending.ripple} />
+              <div className="flex gap-2 mt-2"><Btn kind="primary" onClick={() => run(api.approve)}>Approve</Btn><Btn onClick={() => run(api.reject)}>Keep current plan</Btn></div>
+            </Card>
+          )}
+
+          {quotes.map((q) => (
+            <Card key={q.id} title={`Walk-in live quote: ${q.car}`} className={q.urgent ? "ring-2 ring-cred/40" : ""}>
+              <div className="text-[12.5px] space-y-1">
+                <div>{q.urgent ? <b className="text-cred">URGENT (safety rule)</b> : "Routine"} · {q.category} · classified by {q.classified_by}</div>
+                <div>Steps: {q.steps.join(" → ")}</div>
+                <div className="text-[15px]">Start <b>{q.start_clock}</b> · Ready <b>{q.finish_clock}</b></div>
+                {q.buffer && <div className="text-teal-700">Elastic buffer: pause “{q.buffer.op}” on the {q.buffer.car} to free the bay now.</div>}
+                <Ripple r={q.ripple} />
+              </div>
+              <div className="flex gap-2 mt-2">
+                <Btn kind="primary" disabled={q.start == null} onClick={() => run(() => api.acceptQuote(q.id))}>Accept</Btn>
+                <Btn onClick={() => run(() => api.declineQuote(q.id))}>Decline</Btn>
+              </div>
+            </Card>
+          ))}
+
+          {snap.approvals.map((a) => (
+            <Card key={a.id} title="Customer approval pending (Agent 8b)">
+              <div className="text-[12.5px]">{a.description} · ₹{a.cost.toLocaleString("en-IN")} · ~{a.minutes} min</div>
+              <div className="text-[11.5px] text-slate-500">Simulate the customer's WhatsApp reply. The bay isn't held while they decide.</div>
+              <div className="flex gap-2 mt-2"><Btn kind="primary" onClick={() => run(() => api.answer(a.id, true))}>Customer: YES</Btn><Btn onClick={() => run(() => api.answer(a.id, false))}>Customer: NO</Btn></div>
+            </Card>
+          ))}
+
+          {sel && <SelectedOp sel={sel} snap={snap} run={run} whyText={whyText} setWhyText={setWhyText} />}
+
+          <Card title="Agent activity" className="flex-1 min-h-0" right={<span className="text-[10.5px] text-slate-400">newest first</span>}>
+            <div className="overflow-auto max-h-[420px] space-y-1.5 pr-1">
+              {[...snap.log].reverse().map((l, i) => (
+                <div key={i} className="text-[12px] leading-snug">
+                  <span className="text-slate-400 mr-1.5">{l.time}</span>
+                  <span className={`text-[10.5px] px-1.5 py-0.5 rounded font-semibold mr-1.5 ${AGENT_COLORS[l.agent] || "bg-slate-100"}`}>{l.agent_name}</span>
+                  <span className={l.kind === "warn" ? "text-cred" : "text-slate-700"}>{l.text}</span>
+                </div>
+              ))}
+            </div>
+          </Card>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function QuickActions({ snap, busy, run, notArrived, withParts, inShop }) {
+  const [partCar, setPartCar] = useState("");
+  const [nsCar, setNsCar] = useState("");
+  const [tech, setTech] = useState("arun");
+  const [mins, setMins] = useState(30);
+  const [walk, setWalk] = useState("brakes failed, car not stopping properly");
+  const [xCar, setXCar] = useState("");
+  const techs = snap.techs.filter((t) => t.id !== "manoj");
+  const row = "flex gap-2 items-center";
+  const selCls = "border border-slate-300 rounded-md px-2 py-1 text-[12px] flex-1 min-w-0";
+  return (
+    <Card title="Disruptions" right={<span className="text-[10.5px] text-slate-400">buttons → Agent 2 · Orchestrator</span>}>
+      <div className="space-y-2">
+        <div className={row}>
+          <span className="w-24 text-[12px] font-semibold text-amber-700">Parts delay</span>
+          <select className={selCls} value={partCar} onChange={(e) => setPartCar(e.target.value)}>
+            <option value="">choose car…</option>
+            {withParts.map((j) => <option key={j.id} value={j.id}>{j.car} ({j.customer})</option>)}
+          </select>
+          <Btn disabled={busy || !partCar} onClick={() => run(() => api.event({ type: "part_delay", job: partCar }))}>Report</Btn>
+        </div>
+        <div className={row}>
+          <span className="w-24 text-[12px] font-semibold text-amber-700">No-show</span>
+          <select className={selCls} value={nsCar} onChange={(e) => setNsCar(e.target.value)}>
+            <option value="">booking not arrived…</option>
+            {notArrived.map((j) => <option key={j.id} value={j.id}>{j.car} ({j.customer}, {Math.round(j.no_show_risk * 100)}% risk)</option>)}
+          </select>
+          <Btn disabled={busy || !nsCar} onClick={() => { run(() => api.event({ type: "no_show", job: nsCar })); setNsCar(""); }}>Report</Btn>
+        </div>
+        <div className={row}>
+          <span className="w-24 text-[12px] font-semibold text-amber-700">Walk-in</span>
+          <input className={selCls} value={walk} onChange={(e) => setWalk(e.target.value)} />
+          <Btn disabled={busy || !walk} onClick={() => run(() => api.event({ type: "walk_in", description: walk, customer: "Walk-in customer", car: "Walk-in car" }))}>Quote</Btn>
+        </div>
+        <div className={row}>
+          <span className="w-24 text-[12px] font-semibold text-violet-700">Tech away</span>
+          <select className={selCls} value={tech} onChange={(e) => setTech(e.target.value)}>
+            {techs.map((t) => <option key={t.id} value={t.id}>{t.name}{t.available ? "" : " (away)"}</option>)}
+          </select>
+          <select className="border border-slate-300 rounded-md px-2 py-1 text-[12px]" value={mins} onChange={(e) => setMins(+e.target.value)}>
+            {[15, 30, 45, 60, 90].map((x) => <option key={x} value={x}>{x} min</option>)}
+          </select>
+          <Btn disabled={busy} onClick={() => run(() => api.event({ type: "tech_away", tech, minutes: mins, reason: "road test" }))}>Away</Btn>
+          <Btn disabled={busy} onClick={() => run(() => api.event({ type: "tech_back", tech }))}>Back</Btn>
+        </div>
+        <div className={row}>
+          <span className="w-24 text-[12px] font-semibold text-blue-700">Extra work</span>
+          <select className={selCls} value={xCar} onChange={(e) => setXCar(e.target.value)}>
+            <option value="">car in workshop…</option>
+            {inShop.map((j) => <option key={j.id} value={j.id}>{j.car} ({j.customer})</option>)}
+          </select>
+          <Btn disabled={busy || !xCar} onClick={() => run(() => api.event({ type: "extra_work", job: xCar, description: "Worn brake discs found", minutes: 40, cost: 2200 }))}>Found</Btn>
+        </div>
+      </div>
+    </Card>
+  );
+}
+
+function SelectedOp({ sel, snap, run, whyText, setWhyText }) {
+  const [tech, setTech] = useState("");
+  const [bay, setBay] = useState("");
+  const [start, setStart] = useState("");
+  const canChange = sel.status === "waiting";
+  const tname = (id) => snap.techs.find((t) => t.id === id)?.name || "–";
+  const bname = (id) => snap.bays.find((b) => b.id === id)?.name || "road";
+  return (
+    <Card title={`Selected: ${sel.car} · ${sel.name}`}>
+      <div className="text-[12px] text-slate-600">{sel.customer} · {clock(sel.start)}–{clock(sel.end)} · {tname(sel.tech)} · {bname(sel.bay)} · {sel.status}</div>
+      {canChange ? (
+        <>
+          <div className="flex gap-2 mt-2">
+            <select className="border border-slate-300 rounded-md px-2 py-1 text-[12px] flex-1" value={tech} onChange={(e) => setTech(e.target.value)}>
+              <option value="">technician…</option>
+              {snap.techs.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+            </select>
+            <select className="border border-slate-300 rounded-md px-2 py-1 text-[12px] flex-1" value={bay} onChange={(e) => setBay(e.target.value)}>
+              <option value="">bay…</option>
+              {snap.bays.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+            </select>
+            <input className="border border-slate-300 rounded-md px-2 py-1 text-[12px] w-20" placeholder="hh:mm" value={start} onChange={(e) => setStart(e.target.value)} />
+          </div>
+          <div className="flex gap-2 mt-2">
+            <Btn disabled={!tech && !bay} onClick={async () => { const s = await run(() => api.whyNot(sel.id, tech || null, bay || null)); if (s?.result) setWhyText(s.result.text); }}>
+              Why not {tech ? tname(tech) : bay ? bname(bay) : "…"}?
+            </Btn>
+            <Btn kind="dark" disabled={!tech && !bay && !start} onClick={() => {
+              let st = null;
+              if (start) { const [h, mm] = start.split(":").map(Number); let hh = h < 8 ? h + 12 : h; st = (hh - 9) * 60 + (mm || 0); }
+              run(() => api.pin(sel.id, bay || null, tech || null, st));
+            }}>📌 Pin (manager override)</Btn>
+          </div>
+          {whyText && <div className="mt-2 text-[12px] bg-slate-50 rounded-lg p-2 text-slate-700">{whyText}</div>}
+        </>
+      ) : <div className="text-[11.5px] text-slate-400 mt-1">Started or finished work can't be moved.</div>}
+    </Card>
+  );
+}
+
+function Benchmark({ bench }) {
+  if (!bench) return <div className="text-slate-400 text-[12px]">No benchmark yet. Run: python -m torque.simulate --days 30</div>;
+  const s = bench.summary;
+  const names = { torque: "Torque", flat: "Old flat scoring", fcfs: "Manual: first come first served", edd: "Manual: earliest due date" };
+  const rows = [
+    ["Daily cost (lateness + SLA + unfinished)", "day_cost", (v) => `₹${Math.round(v).toLocaleString("en-IN")}`, "low"],
+    ["Waiting customers on time", "waiters_on_time_pct", (v) => `${v}%`, "high"],
+    ["All cars on time", "on_time_pct", (v) => `${v}%`, "high"],
+    ["Late cars per day", "late_cars", (v) => v, "low"],
+    ["Worst lateness (min)", "worst_lateness", (v) => v, "low"],
+    ["Technician productivity", "tech_productivity", (v) => `${v}%`, "high"],
+    ["Cars finished per day", "cars_done", (v) => v, "high"],
+    ["Slowest re-plan (s)", "max_solve_s", (v) => v, "low"],
+  ];
+  const max = Math.max(...Object.values(s).map((x) => x.day_cost));
+  return (
+    <div className="text-[12px]">
+      <div className="text-slate-500 mb-2">{bench.days} simulated days (seeded: every method faces the same disruptions). Torque beat manual EDD on {bench.torque_vs.edd.better} days, FCFS on {bench.torque_vs.fcfs.better}, old flat scoring on {bench.torque_vs.flat.better} (ties: {bench.torque_vs.flat.tie}).</div>
+      <div className="space-y-1 mb-3">
+        {Object.entries(s).map(([k, v]) => (
+          <div key={k} className="flex items-center gap-2">
+            <span className="w-52 shrink-0">{names[k]}</span>
+            <div className="flex-1 bg-slate-100 rounded h-4"><div className={`h-4 rounded ${k === "torque" ? "bg-teal" : "bg-slate-400"}`} style={{ width: `${(100 * v.day_cost) / max}%` }} /></div>
+            <span className="w-20 text-right font-semibold">₹{Math.round(v.day_cost).toLocaleString("en-IN")}</span>
+          </div>
+        ))}
+        <div className="text-[10.5px] text-slate-400">Average daily cost — lower is better</div>
+      </div>
+      <table className="w-full">
+        <thead className="text-slate-500 text-left"><tr><th>Metric</th>{Object.keys(s).map((k) => <th key={k}>{names[k].replace("Manual: ", "")}</th>)}</tr></thead>
+        <tbody>{rows.map(([label, key, f, dir]) => {
+          const vals = Object.values(s).map((x) => x[key]);
+          const best = dir === "low" ? Math.min(...vals) : Math.max(...vals);
+          return <tr key={key} className="border-t border-slate-100"><td className="py-1">{label}</td>{Object.entries(s).map(([k, v]) => <td key={k} className={v[key] === best ? "font-bold text-teal" : ""}>{f(v[key])}</td>)}</tr>;
+        })}</tbody>
+      </table>
+    </div>
+  );
+}
