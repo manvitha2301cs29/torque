@@ -6,7 +6,20 @@ import { clock } from "./api";
 const BASE = new Date(2026, 10, 25, 9, 0, 0).getTime();
 const toDate = (m) => new Date(BASE + m * 60000);
 
-export default function Gantt({ snap, view, selected, onSelect }) {
+// A moved block keeps its name and gets a tag with the shift, readable even on narrow blocks.
+// The row already shows the bay (or technician), so the tag lists the other differences.
+function movedContent(text, change, view) {
+  const hidden = view === "bay" ? "bay" : "tech";
+  const shown = Object.entries(change.diff).filter(([k]) => k !== hidden).map(([, v]) => v);
+  const tag = [change.kind === "paused" ? "Paused" : null, ...(shown.length ? shown : Object.values(change.diff))]
+    .filter(Boolean).join(" · ");
+  const el = document.createElement("div");
+  el.appendChild(Object.assign(document.createElement("div"), { className: "name", textContent: text }));
+  el.appendChild(Object.assign(document.createElement("div"), { className: "shift-tag", textContent: tag }));
+  return el;
+}
+
+export default function Gantt({ snap, view, selected, onSelect, changes }) {
   const el = useRef(null);
   const tl = useRef(null);
   const items = useRef(new DataSet());
@@ -16,7 +29,7 @@ export default function Gantt({ snap, view, selected, onSelect }) {
     tl.current = new Timeline(el.current, items.current, groups.current, {
       start: toDate(0), end: toDate(540), min: toDate(0), max: toDate(540),
       zoomable: false, moveable: false, stack: false, selectable: true,
-      showCurrentTime: false, showMajorLabels: false, orientation: "top", margin: { item: 4, axis: 4 },
+      showCurrentTime: false, showMajorLabels: false, orientation: "top", margin: { item: 4, axis: 10 },
       groupHeightMode: "fixed", height: "100%",
       format: { minorLabels: { hour: "h a", minute: "h:mm" } },
       tooltip: { followMouse: true, overflowMethod: "cap" },
@@ -40,19 +53,28 @@ export default function Gantt({ snap, view, selected, onSelect }) {
     groups.current.add(g);
 
     const its = [];
+    const changed = new Map((changes || []).map((c) => [c.op, c]));
     snap.blocks.forEach((b) => {
       const group = view === "bay" ? (b.bay || "road") : b.tech;
       if (!group) return;
       const t = b.emergency ? "emergency" : b.type;
-      const cls = [`t-${t}`, `s-${b.status}`, b.pinned ? "pinned" : ""].join(" ");
-      const label = view === "bay" ? `${b.car} · ${b.name}` : `${b.car} · ${b.name}`;
+      const c = changed.get(b.id);
+      const cls = [`t-${t}`, `s-${b.status}`, b.pinned ? "pinned" : "", c ? "changed" : ""].join(" ");
+      const label = `${b.car} · ${b.name}`;
       its.push({
         id: b.id, group, start: toDate(b.start), end: toDate(Math.max(b.end, b.start + 3)),
-        content: `${b.pinned ? "📌 " : ""}${label}`, className: cls,
+        content: c ? movedContent(label, c, view) : `${b.pinned ? "📌 " : ""}${label}`, className: cls,
         title: `<b>${b.customer} — ${b.car}</b><br/>${b.name} (${b.status})<br/>${clock(b.start)} – ${clock(b.end)}` +
           `<br/>Tech: ${b.tech || "–"} · Bay: ${b.bay || "road"}` +
-          (b.tools?.length ? `<br/>Tools: ${b.tools.join(", ")}` : "") + (b.note ? `<br/><i>${b.note}</i>` : ""),
+          (b.tools?.length ? `<br/>Tools: ${b.tools.join(", ")}` : "") + (b.note ? `<br/><i>${b.note}</i>` : "") +
+          (c ? `<br/><b>${c.label}</b><br/>Previous plan: ${c.old_text}` : ""),
       });
+    });
+    // where each moved job was in the previous plan: drawn in the row it used to be in
+    changed.forEach((c) => {
+      const group = view === "bay" ? (c.old.bay || "road") : c.old.tech;
+      its.push({ id: `previous-${c.op}`, group, start: toDate(c.old.start),
+        end: toDate(Math.max(c.old.end, c.old.start + 3)), content: "was", className: "previous", selectable: false });
     });
     if (view === "tech") {
       snap.techs.forEach((t) => {
@@ -67,7 +89,7 @@ export default function Gantt({ snap, view, selected, onSelect }) {
     tl.current.setCustomTime(toDate(snap.now), "now");
     tl.current.setCustomTimeMarker(`Now ${snap.clock}`, "now");
     if (selected && items.current.get(selected)) tl.current.setSelection([selected]);
-  }, [snap, view, selected]);
+  }, [snap, view, selected, changes]);
 
   return <div ref={el} className="h-full w-full" />;
 }

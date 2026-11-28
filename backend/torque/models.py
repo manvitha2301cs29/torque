@@ -74,6 +74,7 @@ class Operation:
     preferred_tech: Optional[str] = None
     pinned: Optional[dict] = None  # {"bay":..., "tech":..., "start":...}
     parts_reserved: bool = False
+    paused_from: Optional[dict] = None  # where paused work was running, until it is re-planned
     # execution record
     actual_start: Optional[int] = None
     actual_end: Optional[int] = None

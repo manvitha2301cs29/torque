@@ -69,7 +69,7 @@ cd frontend && npm install && npm run dev        # http://localhost:5173 (proxie
 ### Tests, benchmark, demo recording
 ```bash
 cd backend
-PYTHONPATH=. pytest -q                                   # 30 tests
+PYTHONPATH=. pytest -q                                   # 33 tests
 PYTHONPATH=. python -m torque.simulate --days 90 --out benchmark_results.json
 PYTHONPATH=. python -m torque.record_demo                # writes demo_recording.json for the replay page
 ```
@@ -81,7 +81,7 @@ PYTHONPATH=. python -m torque.record_demo                # writes demo_recording
 **Before the demo,** add `TORQUE_REPEATABLE=1` to `backend/.env` and restart the server, so the same clicks give the same plans. `/api/health` shows `"solver": "repeatable"`.
 
 1. **9:00 am, morning plan.** 8 cars and 30 operations are planned together in under 0.4 s. Point at the metric cards and the Gantt chart (switch between *By bay* and *By technician*).
-2. **Parts delay (Hinglish).** Type `Ravi ki Swift ka water pump nahi hai, part missing`. Agent 4 compares the vendor against two nearby branches on delay cost plus transport, picks a branch, and messages it.
+2. **Parts delay (Hinglish).** Type `Ravi ki Swift ka water pump nahi hai, part missing`. Agent 4 compares the vendor against two nearby branches on delay cost plus transport, picks a branch, and messages it. For 8 seconds the board shows the **previous plan** as dashed blocks with a tag on each moved job; **Show changes** brings it back, and **What changed** lists every move with its reason.
 3. **No-show.** Use *Quick actions → No-show* on Vikram (31% predicted risk). The slot is refilled.
 4. **Urgent walk-in.** Enter `brakes failed, car not stopping properly`. You get a live quote with a **ripple score**. The elastic buffer pauses used-car prep. Click *Accept*.
 5. **Technician away.** Type `Deepa doctor ke paas gayi, ek ghanta`. If too many cars move, the **Guardian** asks the manager to approve.
@@ -145,9 +145,9 @@ On Windows, Torque opts its own process out of background power throttling, whic
 ```
 backend/torque/   models, scenario, optimizer, baselines, engine, agents, llm, simulate, store, api, record_demo,
                   auth (sign-in), roles (mechanic/customer views), lang (language detection + replies),
-                  users (accounts), speed (Windows throttling opt-out)
+                  users (accounts), speed (Windows throttling opt-out), changes (previous plan vs new)
 backend/tests/    pytest suite
-frontend/src/     Login, App (manager), MechanicApp, CustomerApp, Presenter, Gantt, i18n
+frontend/src/     Login, App (manager), MechanicApp, CustomerApp, Presenter, Gantt, ChangeList, i18n
 demo_page/        hosted replay page (index.html + demo.json)
 ```
 The API key stays in `backend/.env`, which is git-ignored. Never commit it.

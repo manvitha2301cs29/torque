@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import Gantt from "./Gantt.jsx";
+import ChangeList from "./ChangeList.jsx";
 import { api, clock, openLive } from "./api";
 import { Logo } from "./Login.jsx";
 
@@ -96,6 +97,9 @@ export default function App({ user, token, onLogout, embedded = false }) {
   const [whyText, setWhyText] = useState(null);
   const [listening, setListening] = useState(false);
   const busyRef = useRef(false);
+  const [showChanges, setShowChanges] = useState(false);
+  const [flash, setFlash] = useState(false);
+  const seenVersion = useRef(null);
 
   const run = async (fn) => {
     if (busyRef.current) return;
@@ -122,6 +126,19 @@ export default function App({ user, token, onLogout, embedded = false }) {
     }, 800);
     return () => clearInterval(id);
   }, [playing, snap]);
+
+  // show the previous plan for 8 s whenever a new plan arrives (not for the one already there on load)
+  const version = snap?.changes?.version;
+  useEffect(() => {
+    if (version === undefined) return;
+    const first = seenVersion.current === null;
+    seenVersion.current = version;
+    const moved = !first && snap.changes.items.length > 0;
+    setFlash(moved);
+    if (!moved) return;
+    const id = setTimeout(() => setFlash(false), 8000);
+    return () => clearTimeout(id);
+  }, [version]);
 
   const sendText = async (t) => {
     const msg = (t ?? text).trim();
@@ -217,8 +234,12 @@ export default function App({ user, token, onLogout, embedded = false }) {
                 <span className="flex items-center gap-1"><i className="w-2.5 h-2.5 rounded-sm bg-cpurple inline-block" />fleet</span>
                 <span className="flex items-center gap-1"><i className="w-2.5 h-2.5 rounded-sm bg-cred inline-block" />emergency</span>
                 <span className="flex items-center gap-1"><i className="w-2.5 h-2.5 rounded-sm bg-slate-400 inline-block" />internal (pausable)</span>
-                <span>faded = done · teal ring = running · striped = planned</span>
+                <span>faded = done · teal ring = running · striped = planned · dashed = previous plan</span>
               </div>
+              <button aria-pressed={showChanges} onClick={() => setShowChanges(!showChanges)}
+                className={`px-2.5 py-1 text-[11.5px] rounded-md border font-semibold whitespace-nowrap ${showChanges ? "bg-hot border-hot text-white" : "border-slate-300 text-slate-600"}`}>
+                Show changes{snap.changes.items.length ? ` (${snap.changes.items.length})` : ""}
+              </button>
               <div className="flex bg-slate-100 rounded-lg p-0.5">
                 {["bay", "tech"].map((v) => (
                   <button key={v} onClick={() => setView(v)}
@@ -229,7 +250,8 @@ export default function App({ user, token, onLogout, embedded = false }) {
               </div>
             </div>
           }>
-            <div className="h-[330px]"><Gantt snap={snap} view={view} selected={selected} onSelect={(id) => { setSelected(id); setWhyText(null); }} /></div>
+            <div className="h-[330px]"><Gantt snap={snap} view={view} selected={selected} changes={showChanges || flash ? snap.changes.items : null}
+              onSelect={(id) => { setSelected(id); setWhyText(null); }} /></div>
             {snap.unplanned?.length > 0 && <div className="text-[11.5px] text-cred mt-1">Not planned today: {snap.unplanned.join(", ")}</div>}
           </Card>
 
@@ -358,6 +380,10 @@ export default function App({ user, token, onLogout, embedded = false }) {
           ))}
 
           {sel && <SelectedOp sel={sel} snap={snap} run={run} whyText={whyText} setWhyText={setWhyText} />}
+
+          <Card title="What changed" right={<span className="text-[10.5px] text-slate-400">previous plan → new plan</span>}>
+            <ChangeList history={snap.change_history} />
+          </Card>
 
           <Card title="Agent activity" className="flex-1 min-h-0" right={<span className="text-[10.5px] text-slate-400">newest first</span>}>
             <div className="overflow-auto max-h-[420px] space-y-1.5 pr-1">

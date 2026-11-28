@@ -39,6 +39,14 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .vis-item.s-waiting { background-image: repeating-linear-gradient(135deg, rgba(255,255,255,.0) 0 8px, rgba(255,255,255,.14) 8px 16px); }
 .vis-item.pinned { outline: 2px dashed #0F1B2D; }
 .vis-item.vis-selected { box-shadow: 0 0 0 3px #0F1B2D !important; }
+/* previous plan: dashed outline drawn over the board; the block that moved gets a hot ring */
+.vis-item.previous { background: rgba(255, 74, 28, .10) !important; border: 2px dashed #c4320d !important; color: transparent !important; z-index: 3; pointer-events: none; }
+.vis-item.changed { outline: 2px solid #ff4a1c; outline-offset: 1px; z-index: 4; }
+.vis-item.changed.vis-range { overflow: visible; }
+.vis-item.changed .vis-item-overflow, .vis-item.changed .vis-item-content, .vis-item.changed .vis-item-content > div { overflow: visible !important; }
+.vis-item.changed .vis-item-content { display: block !important; width: 100%; box-sizing: border-box; }
+.vis-item.changed .name { overflow: hidden !important; text-overflow: ellipsis; }
+.shift-tag { position: absolute; top: -9px; left: 2px; padding: 0 5px; border-radius: 4px; background: #fff; color: #c4320d; border: 1px solid #ff4a1c; font-size: 10px; font-weight: 700; line-height: 13px; white-space: nowrap; pointer-events: none; }
 .vis-item.lunch { background: #e5e7eb; border-color: #d1d5db; color: #6b7280 !important; }
 .vis-item.away { background: #fee2e2; border-color: #fca5a5; color: #991b1b !important; }
 .vis-custom-time { background-color: #ff4a1c !important; width: 2px !important; }

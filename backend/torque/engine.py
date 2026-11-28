@@ -16,9 +16,11 @@ from typing import Optional
 
 from . import optimizer as opt
 from .baselines import greedy
+from .changes import plan_changes
 from .models import DAY_END, Job, Operation, Technician, clock
 from .scenario import TEMPLATES, build_scenario, make_ops
 
+CHANGE_HISTORY = 10  # re-plans kept for the "What changed" list
 CARRY_OVER_COST = 6000  # reporting: a customer car not finished today (goodwill + parking + rework of tomorrow)
 
 AGENT_NAMES = {
@@ -52,6 +54,9 @@ class Engine:
         self.now = 0
         self.plan: dict[str, dict] = {}
         self.plan_version = 0
+        # previous plan vs current plan: the latest comparison, and recent ones that moved something
+        self.changes: dict = {"version": 0, "t": 0, "clock": clock(0), "reason": "", "items": []}
+        self.change_history: list[dict] = []
         self.run_end: dict[str, int] = {}
         self.tool_locks: dict[str, list[str]] = {}
         self.log: list[dict] = []
@@ -372,6 +377,7 @@ class Engine:
             package["on_commit"]()
         self.plan = res["plan"]
         self.plan_version += 1
+        self._record_changes(old_plan, package["reason"])
         self.last_unplanned = {o.id for o in self.ops.values() if o.status == "waiting" and o.id not in self.plan}
         if rip["postponed"]:
             for p in rip["postponed"]:
@@ -383,6 +389,14 @@ class Engine:
         self.communicator.notify_changes(old_plan, self.plan, package["reason"], rip)
         if self.store:
             self.store.save_plan(self.plan_version, self.now, self.plan)
+
+    def _record_changes(self, previous_plan: dict, reason: str):
+        self.changes = {"version": self.plan_version, "t": self.now, "clock": clock(self.now), "reason": reason,
+                        "items": plan_changes(self, previous_plan)}
+        for oid in self.plan:
+            self.ops[oid].paused_from = None  # now it has a planned position to compare with
+        if self.changes["items"]:
+            self.change_history = [self.changes] + self.change_history[:CHANGE_HISTORY - 1]
 
     def approve_pending(self) -> bool:
         if not self.pending:
@@ -648,6 +662,7 @@ class Engine:
         The car leaves the bay (moved to parking), so the bay and tools are freed."""
         op = self.ops[op_id]
         done_min = self.now - op.actual_start
+        was_running = {"bay": op.actual_bay, "tech": op.actual_tech, "start": self.now, "end": self.run_end[op_id]}
         total = self.run_end[op_id] - op.actual_start
         remaining = max(5, total - done_min)
         op.status = "done"
@@ -666,6 +681,7 @@ class Engine:
         rest.parts_reserved = True   # parts were already taken for this job
         rest.preferred_tech = op.actual_tech if keep_tech else None
         rest.note = ""
+        rest.paused_from = was_running
         self.ops[rid] = rest
         job = self.jobs[op.job_id]
         idx = job.ops.index(op_id)
@@ -880,6 +896,7 @@ class Engine:
                       for k, v in self.tools.items()],
             "parts": [{"id": k, "name": v.name, "stock": v.stock} for k, v in self.parts.items()],
             "blocks": blocks, "jobs": jobs, "unplanned": unplanned,
+            "changes": self.changes, "change_history": self.change_history,
             "log": self.log[-120:], "messages": self.messages[-60:],
             "pending": self._pending_view(), "quotes": {k: v for k, v in self.quotes.items() if v["status"] == "open"},
             "approvals": [a for a in self.approvals.values() if a["status"] == "waiting"],
