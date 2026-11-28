@@ -31,6 +31,11 @@ from ortools.sat.python import cp_model
 TYPE_WEIGHT = {"waiter": 3, "dropoff": 1, "fleet": 2, "internal": 0}
 LATE_TIERS = [(10, 10), (20, 30), (None, 80)]  # first 10 min: 10/min, next 20: 30/min, beyond: 80/min
 
+# Repeatable mode only: solver work allowed per level, in CP-SAT deterministic units, for a 0.35 s time_limit.
+# Counting work instead of seconds gives the same plan every run, on a busy or a slow machine too.
+WORK_BUDGET = {"emergency": 0.05, "promises": 0.1, "buffer": 0.02, "efficiency": 0.008, "flat": 0.15}
+STANDARD_TIME_LIMIT = 0.35
+
 
 def lateness_cost(late_min: float, ctype: str, sla: int = 0) -> int:
     """Same growing penalty the solver uses - for ripple scores and reports."""
@@ -88,6 +93,8 @@ class Problem:
     weights: dict = field(default_factory=lambda: dict(TYPE_WEIGHT))  # customer weights (tuned by Agent 9)
     stability: float = 1.0      # multiplier on change costs (tuned by Agent 9)
     buffer_window: Optional[tuple] = None  # elastic buffer: hours with high walk-in risk (start, end)
+    # True: same inputs give the same plan (one search). False: parallel searches, results vary a little.
+    repeatable: bool = False
 
 
 def duration_for(op: ProblemOp, tech: dict) -> int:
@@ -152,6 +159,18 @@ def solve(problem: Problem, use_freeze: bool = True) -> dict:
         res["note"] = "freeze window relaxed"
     res["seconds"] = round(time.time() - t0, 2)
     return res
+
+
+def _extract(solver, V: dict) -> tuple[dict, list]:
+    plan, postponed = {}, []
+    for oid, v in V.items():
+        if not solver.Value(v["p"]):
+            postponed.append(oid)
+            continue
+        tech = next(t for t, yv in v["y"].items() if solver.Value(yv))
+        bay = next((b for b, xv in v["x"].items() if solver.Value(xv)), None)
+        plan[oid] = {"bay": bay, "tech": tech, "start": solver.Value(v["s"]), "end": solver.Value(v["e"])}
+    return plan, postponed
 
 
 def _solve(P: Problem, use_freeze: bool, hint: Optional[dict] = None) -> dict:
@@ -371,8 +390,17 @@ def _solve(P: Problem, use_freeze: bool, hint: Optional[dict] = None) -> dict:
         l3_terms.append(2 * (mx - mn))
 
     solver = cp_model.CpSolver()
-    solver.parameters.num_workers = 8
+    if P.repeatable:
+        # parallel workers race each other, so only a single worker gives the same answer every time
+        solver.parameters.num_workers = 1
+        solver.parameters.cp_model_probing_level = 0
+        solver.parameters.symmetry_level = 0
+        # wall-clock safety net only; the work budget is what normally stops the search
+        solver.parameters.max_time_in_seconds = max(2.0, 8 * P.time_limit)
+    else:
+        solver.parameters.num_workers = 8
     levels, status_name = {}, "OPTIMAL"
+    solution = None
     t_start = time.time()
     exprs = [("emergency", l1_terms), ("promises", l2_terms), ("buffer", buffer_terms), ("efficiency", l3_terms)]
     if P.mode == "flat":  # old flat scoring: everything mixed into one number
@@ -384,20 +412,26 @@ def _solve(P: Problem, use_freeze: bool, hint: Optional[dict] = None) -> dict:
             continue
         expr = sum(terms)
         m.Minimize(expr)
-        # share the remaining time budget between the remaining levels (last level gets the rest)
-        # time budget: keeping promises gets most of it; later levels get whatever is left
-        share = {"emergency": 0.2, "promises": 0.5, "buffer": 0.15, "efficiency": 0.25, "flat": 1.0}
-        left = max(0.05, P.time_limit - (time.time() - t_start))
-        rest = [n for n in active[active.index(name):]]
-        tot = sum(share.get(n, 0.3) for n in rest)
-        solver.parameters.max_time_in_seconds = left * share.get(name, 0.3) / tot if len(rest) > 1 else left
+        if P.repeatable:
+            solver.parameters.max_deterministic_time = WORK_BUDGET[name] * P.time_limit / STANDARD_TIME_LIMIT
+        else:
+            # time budget shared between the remaining levels: keeping promises gets most of it
+            share = {"emergency": 0.2, "promises": 0.5, "buffer": 0.15, "efficiency": 0.25, "flat": 1.0}
+            left = max(0.05, P.time_limit - (time.time() - t_start))
+            rest = active[active.index(name):]
+            tot = sum(share[n] for n in rest)
+            solver.parameters.max_time_in_seconds = left * share[name] / tot if len(rest) > 1 else left
         st = solver.Solve(m)
         if st not in (cp_model.OPTIMAL, cp_model.FEASIBLE):
-            return {"status": solver.StatusName(st), "plan": {}, "postponed": [], "levels": levels}
+            if solution is None:
+                return {"status": solver.StatusName(st), "plan": {}, "postponed": [], "levels": levels}
+            status_name = "FEASIBLE"
+            break  # a later level ran out of budget: keep the plan from the levels already solved
         if st == cp_model.FEASIBLE:
             status_name = "FEASIBLE"
         val = int(round(solver.ObjectiveValue()))
         levels[name] = val
+        solution = _extract(solver, V)
         m.Add(expr <= val)
         # warm start the next level from this solution
         m.ClearHints()
@@ -409,12 +443,5 @@ def _solve(P: Problem, use_freeze: bool, hint: Optional[dict] = None) -> dict:
             for xv in v["x"].values():
                 m.AddHint(xv, solver.Value(xv))
 
-    plan, postponed = {}, []
-    for oid, v in V.items():
-        if not solver.Value(v["p"]):
-            postponed.append(oid)
-            continue
-        tech = next(t for t, yv in v["y"].items() if solver.Value(yv))
-        bay = next((b for b, xv in v["x"].items() if solver.Value(xv)), None)
-        plan[oid] = {"bay": bay, "tech": tech, "start": solver.Value(v["s"]), "end": solver.Value(v["e"])}
+    plan, postponed = solution or _extract(solver, V)
     return {"status": status_name, "plan": plan, "postponed": postponed, "levels": levels}

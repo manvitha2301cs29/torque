@@ -69,8 +69,8 @@ cd frontend && npm install && npm run dev        # http://localhost:5173 (proxie
 ### Tests, benchmark, demo recording
 ```bash
 cd backend
-PYTHONPATH=. pytest -q                                   # 25 tests
-PYTHONPATH=. python -m torque.simulate --days 30 --out benchmark_results.json
+PYTHONPATH=. pytest -q                                   # 30 tests
+PYTHONPATH=. python -m torque.simulate --days 90 --out benchmark_results.json
 PYTHONPATH=. python -m torque.record_demo                # writes demo_recording.json for the replay page
 ```
 
@@ -78,7 +78,9 @@ PYTHONPATH=. python -m torque.record_demo                # writes demo_recording
 
 ## 2. Five-minute demo script (for judges)
 
-1. **9:00 am, morning plan.** 8 cars and 30 operations are planned together in about 0.36 s. Point at the metric cards and the Gantt chart (switch between *By bay* and *By technician*).
+**Before the demo,** add `TORQUE_REPEATABLE=1` to `backend/.env` and restart the server, so the same clicks give the same plans. `/api/health` shows `"solver": "repeatable"`.
+
+1. **9:00 am, morning plan.** 8 cars and 30 operations are planned together in under 0.4 s. Point at the metric cards and the Gantt chart (switch between *By bay* and *By technician*).
 2. **Parts delay (Hinglish).** Type `Ravi ki Swift ka water pump nahi hai, part missing`. Agent 4 compares the vendor against two nearby branches on delay cost plus transport, picks a branch, and messages it.
 3. **No-show.** Use *Quick actions → No-show* on Vikram (31% predicted risk). The slot is refilled.
 4. **Urgent walk-in.** Enter `brakes failed, car not stopping properly`. You get a live quote with a **ripple score**. The elastic buffer pauses used-car prep. Click *Accept*.
@@ -115,27 +117,35 @@ There is also a **hosted replay page** recorded from the real engine. Send it to
 
 ---
 
-## 4. Honest results (30 simulated days, same random events for every policy)
+## 4. Honest results (simulated)
 
-| Policy | Day cost (penalties) ↓ | Profit/day ↑ | Waiting customers on time | Tech productivity | Bay utilization | Worst lateness |
-|---|---:|---:|---:|---:|---:|---:|
-| **Torque** | **₹14,436** | **₹36,251** | 81% | **64.8%** | **51.6%** | **59 min** |
-| Flat scoring (old reward) | ₹15,769 | ₹36,231 | 67% | 60.2% | 47.3% | 69 min |
-| Earliest due date (rule) | ₹18,793 | ₹23,614 | 82% | 61.2% | 49.2% | 77 min |
-| First come first served | ₹20,947 | ₹26,008 | 57% | 62.8% | 50.6% | 74 min |
+90 simulated days (seeds 1–90). Every method gets the same disruptions and the same real job times. These are simulations, not measurements from a real workshop. Torque and flat scoring use a time-limited parallel solver, so we ran the benchmark twice and show the range.
 
-- Torque has **31% lower penalty cost than first-come-first-served** and **23% lower than earliest-due-date**, with about 40–50% more profit per day. It beat EDD on 19 of 30 days.
-- Compared with the older flat scoring, profit is about the same. Waiting customers are on time far more often (81% vs 67%), and productivity and utilization are higher.
-- The EDD rule matches Torque on waiters' on-time rate. It gets there by postponing more customers and finishing fewer cars (7.5 vs 8.2 per day).
-- **Re-plan speed:** the full 8-car, 30-operation morning plan takes about 0.36 s (time budget 0.35 s). Re-plans during the day take 0.01–0.15 s. Slowest solve in the benchmark: 0.32 s.
-- CP-SAT runs 8 parallel workers under a time limit, so results can differ slightly from run to run.
+| Method | Day cost (penalties) ↓ | Profit/day ↑ | Waiting customers on time | All cars on time | Cars finished/day | Tech productivity | Worst lateness |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| **Torque** | ₹17,699–18,856 | ₹29,745–31,628 | 77–78% | 70–73% | 8.2 | 66% | 73–74 min |
+| Flat scoring (old reward) | ₹15,737–17,442 | ₹33,303–35,230 | 66–68% | 72–73% | 8.5 | 61% | 65–66 min |
+| Earliest due date (rule) | ₹17,890 | ₹26,149 | 79% | 76% | 7.8 | 63% | 71 min |
+| First come first served | ₹20,243 | ₹25,157 | 60% | 69% | 7.5 | 64% | 61 min |
+
+What these results support:
+
+- **Against earliest due date:** Torque makes **14–21% more simulated profit** by finishing more cars. Penalty cost is **about the same** (from 5% higher to 1% lower), and Torque was cheaper on 37–41 of 90 days. EDD is slightly better on cars delivered on time.
+- **Against first come first served:** Torque has **7–13% lower penalty cost** and **18–26% more profit**, with many more waiting customers on time (77–78% vs 60%).
+- **Against the old flat scoring:** Torque keeps more waiting customers on time (77–78% vs 66–68%), but flat scoring had **8–12% lower penalty cost** and **10–11% more profit** here.
+- **Re-plan speed** (13th-gen Intel i7 laptop): the 8-car, 30-operation morning plan took 0.36–0.38 s. The slowest solve in the two benchmark runs was 0.39 s.
+
+**Repeatable mode** (`TORQUE_REPEATABLE=1`) gives identical results on every run. Over the same 90 days: day cost ₹18,277, profit ₹30,948, waiting customers on time 77%, all cars on time 70%. The morning plan took about 0.2 s; one benchmark solve took 1.06 s. Flat scoring does much worse in this mode (₹23,256), so its comparison depends on the solver setting.
+
+On Windows, Torque opts its own process out of background power throttling, which had made re-plans several times slower.
 
 ---
 
 ## 5. Project layout
 ```
 backend/torque/   models, scenario, optimizer, baselines, engine, agents, llm, simulate, store, api, record_demo,
-                  auth (sign-in), roles (mechanic/customer views), lang (language detection + replies)
+                  auth (sign-in), roles (mechanic/customer views), lang (language detection + replies),
+                  users (accounts), speed (Windows throttling opt-out)
 backend/tests/    pytest suite
 frontend/src/     Login, App (manager), MechanicApp, CustomerApp, Presenter, Gantt, i18n
 demo_page/        hosted replay page (index.html + demo.json)

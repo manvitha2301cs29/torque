@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import copy
 import itertools
+import os
 import random
 import time
 from typing import Optional
@@ -32,7 +33,7 @@ class Engine:
     def __init__(self, policy: str = "torque", llm=None, sim: bool = False, seed: int = 0,
                  time_limit: float = 0.35, store=None, network_priors: Optional[dict] = None,
                  config: Optional[dict] = None, true_speed: Optional[dict] = None, noise: bool = False,
-                 extra_techs: Optional[list] = None):
+                 extra_techs: Optional[list] = None, repeatable: Optional[bool] = None):
         (self.bays, self.techs, self.tools, self.parts, self.branches,
          self.jobs, self.ops, self.tomorrow) = build_scenario()
         for t in extra_techs or []:
@@ -41,7 +42,10 @@ class Engine:
         self.policy = policy          # torque | flat | fcfs | edd
         self.sim = sim                # simulation mode: random actual durations, auto-approve
         self.noise = noise            # demo mode with realistic (varying) job times
-        self.rng = random.Random(seed)
+        self.seed = seed
+        # same inputs -> same plan (tests, stage demo); off by default, the original parallel search
+        self.repeatable = (os.getenv("TORQUE_REPEATABLE", "").lower() in ("1", "true", "yes")
+                           if repeatable is None else repeatable)
         self.time_limit = time_limit
         self.llm = llm
         self.store = store            # SQLite store (optional)
@@ -212,7 +216,7 @@ class Engine:
                            old_plan={k: v for k, v in self.plan.items() if k in wait_ids},
                            time_limit=time_limit or self.time_limit,
                            mode="flat" if self.policy == "flat" else "lexi",
-                           weights=self.weights, stability=self.stability,
+                           weights=self.weights, stability=self.stability, repeatable=self.repeatable,
                            buffer_window=self.triage.buffer_window() if hasattr(self, "triage") else None)
 
     def solve(self, P: opt.Problem) -> dict:
@@ -436,7 +440,9 @@ class Engine:
         if self.sim or self.noise:
             true = self.true_speed.get((a["tech"], op.skill), self.techs[a["tech"]].factor(op.skill))
             factor = self.techs[a["tech"]].factor(op.skill)
-            dur = max(5, int(round(planned * true / factor * self.rng.uniform(0.9, 1.15))))
+            # tied to the car and step, not to start order, so every method faces the same job times
+            noise = random.Random(f"{self.seed}|{self.jobs[op.job_id].customer}|{op.name}").uniform(0.9, 1.15)
+            dur = max(5, int(round(planned * true / factor * noise)))
         self.run_end[op.id] = self.now + dur
         if not op.parts_reserved:
             for pt in op.parts:

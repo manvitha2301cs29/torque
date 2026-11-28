@@ -40,7 +40,7 @@ def make_true_speed(rng: random.Random, engine: Engine) -> dict:
     out = {}
     for t in engine.techs.values():
         drift = rng.gauss(1.06, 0.07)
-        for skill in t.skills:
+        for skill in sorted(t.skills):  # set order changes between runs
             out[(t.id, skill)] = max(0.6, t.factor(skill) * drift * rng.uniform(0.95, 1.05))
     return out
 
@@ -137,7 +137,7 @@ def run_day(seed: int, policy: str = "torque", config: dict | None = None, time_
     return m
 
 
-def benchmark(days: int = 20, policies=("torque", "flat", "fcfs", "edd"), time_limit: float = 0.3,
+def benchmark(days: int = 20, policies=("torque", "flat", "fcfs", "edd"), time_limit: float = 0.35,
               start_seed: int = 1) -> dict:
     rows = []
     t0 = time.time()
@@ -173,12 +173,13 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--days", type=int, default=20)
     ap.add_argument("--out", default="benchmark_results.json")
+    ap.add_argument("--start-seed", type=int, default=1, help="first simulated day, to test other sets of days")
     ap.add_argument("--verbose-seed", type=int, default=None)
     a = ap.parse_args()
     if a.verbose_seed is not None:
         print(run_day(a.verbose_seed, verbose=True))
     else:
-        res = benchmark(a.days)
+        res = benchmark(a.days, start_seed=a.start_seed)
         json.dump(res, open(a.out, "w"), indent=1, default=str)
         print(json.dumps(res["summary"], indent=1))
         print(json.dumps(res["torque_vs"], indent=1))

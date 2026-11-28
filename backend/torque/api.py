@@ -378,7 +378,8 @@ async def voice(audio: UploadFile = File(...), _u=Depends(MANAGER)):
 
 @app.get("/api/health")
 def health():
-    return {"ok": True, "llm": LLM_CLIENT.enabled, "llm_error": LLM_CLIENT.last_error}
+    return {"ok": True, "llm": LLM_CLIENT.enabled, "llm_error": LLM_CLIENT.last_error,
+            "solver": "repeatable" if engine().repeatable else "parallel"}
 
 
 @app.websocket("/ws")
