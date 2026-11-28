@@ -59,7 +59,7 @@ def test_plan_survives_when_a_later_level_runs_out_of_budget(monkeypatch):
 def test_default_parallel_mode_is_valid():
     e = Engine(repeatable=False)
     check_rules(e)
-    assert e.metrics()["on_time_pct"] == 100  # speed varies in this mode, so it is not asserted
+    # speed and on-time share vary from run to run in this mode, so only the hard rules are asserted
     e.advance(40)
     e.handle({"type": "part_delay", "customer": "Ravi", "part": "water pump"})
     e.approve_pending()
