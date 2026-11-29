@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { openLive, roleApi, store } from "./api";
 import { L } from "./i18n";
+import OfflineBanner from "./OfflineBanner.jsx";
 
 const Icon = ({ d, size = 20, color = "currentColor" }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>
@@ -59,10 +60,16 @@ export default function MechanicApp({ user, token, onLogout, embedded = false })
   const act = async (action, body = {}, said) => {
     setBusy(true); setErr(null);
     if (said) setChat((c) => [...c, { me: true, text: said }]);
-    try {
-      const r = await rapi.mechanic(action, { lang, ...body });
+    const apply = (r) => {
       setV(r.view);
       if (r.reply) setChat((c) => [...c, { me: false, text: r.reply }]);
+    };
+    try {
+      const r = await rapi.mechanic(action, { lang, ...body });
+      if (r.queued) {
+        setChat((c) => [...c, { me: false, text: t.queued }]);
+        r.sent.then(apply).catch((e) => setErr(e.message));
+      } else apply(r);
     } catch (e) { setErr(e.message); }
     finally { setBusy(false); setSheet(null); }
   };
@@ -85,6 +92,7 @@ export default function MechanicApp({ user, token, onLogout, embedded = false })
           {!embedded && <button onClick={onLogout} className="text-[13px] underline">{t.signOut}</button>}
         </header>
 
+        <OfflineBanner text={t.offline} queuedText={t.waiting} />
         <main className="p-4 flex flex-col gap-3.5">
           {err && <div role="alert" className="text-hotdark text-[13px] font-semibold">{err}</div>}
           {v.manager_reviewing && <div className="text-[13px] bg-white border border-line rounded-lg px-3 py-2">{t.managerReviewing}</div>}

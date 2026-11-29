@@ -35,7 +35,7 @@ class Engine:
     def __init__(self, policy: str = "torque", llm=None, sim: bool = False, seed: int = 0,
                  time_limit: float = 0.35, store=None, network_priors: Optional[dict] = None,
                  config: Optional[dict] = None, true_speed: Optional[dict] = None, noise: bool = False,
-                 extra_techs: Optional[list] = None, repeatable: Optional[bool] = None):
+                 extra_techs: Optional[list] = None, repeatable: Optional[bool] = None, starved: bool = False):
         (self.bays, self.techs, self.tools, self.parts, self.branches,
          self.jobs, self.ops, self.tomorrow) = build_scenario()
         for t in extra_techs or []:
@@ -45,6 +45,7 @@ class Engine:
         self.sim = sim                # simulation mode: random actual durations, auto-approve
         self.noise = noise            # demo mode with realistic (varying) job times
         self.seed = seed
+        self.starved = starved  # fault injection: the optimizer gets no time
         # same inputs -> same plan (tests, stage demo); off by default, the original parallel search
         self.repeatable = (os.getenv("TORQUE_REPEATABLE", "").lower() in ("1", "true", "yes")
                            if repeatable is None else repeatable)
@@ -222,6 +223,7 @@ class Engine:
                            time_limit=time_limit or self.time_limit,
                            mode="flat" if self.policy == "flat" else "lexi",
                            weights=self.weights, stability=self.stability, repeatable=self.repeatable,
+                           starved=self.starved,
                            buffer_window=self.triage.buffer_window() if hasattr(self, "triage") else None)
 
     def solve(self, P: opt.Problem) -> dict:
@@ -232,9 +234,12 @@ class Engine:
             # safety net: never leave the workshop without a plan
             fb = greedy(P, "edd")
             fb["status"] = "FALLBACK-EDD"
+            fb["fallback"] = True
             fb["seconds"] = res.get("seconds", 0)
-            if not self.sim:
-                self.say("A7", "Solver found no plan meeting every rule; using the earliest-due-date fallback.", "warn")
+            why = "optimizer timed out" if res["status"] == "UNKNOWN" else "optimizer found no plan meeting every rule"
+            text = f"Fallback plan used — {why} (earliest-due-date rule)."
+            if not self.sim and not (self.log and self.log[-1]["text"] == text):
+                self.say("A7", text, "warn")
             return fb
         return res
 
@@ -340,7 +345,7 @@ class Engine:
         rip = self.ripple(res["plan"], mods.get("extra_ops"), self._jobs_with(mods.get("extra_jobs")))
         if force:
             needs, why = False, "morning plan"
-        elif auto:
+        elif auto and not res.get("fallback"):  # a fallback plan is always checked by the Guardian
             needs, why = False, "routine operational change"
         else:
             needs, why = self.guardian_check(rip)

@@ -20,6 +20,9 @@ HINGLISH_WORDS = {
 
 # Devanagari -> keywords the rule-based intake already understands (used when Claude is off)
 DEV_MAP = [
+    # longer phrases first: they contain shorter ones listed below
+    ("ब्रेक पेडल", "brake pedal"), ("आगे", "aage"), ("नई गाड़ी", "nayi gaadi"), ("नयी गाड़ी", "nayi gaadi"),
+    ("टायर", "tyre"), ("पंचर", "puncture"), ("एसी", "ac "), ("ठंडा", "cooling"), ("इंजन", "engine"),
     ("आधा घंटा", "aadha ghanta"), ("एक घंटा", "ek ghanta"), ("डेढ़ घंटा", "dedh ghanta"), ("दो घंटे", "do ghante"),
     ("मिनट", " min"), ("घंटे", " ghante"), ("घंटा", " ghanta"),
     ("नहीं है", "nahi hai"), ("नहीं आया", "nahi aaya"), ("नहीं आई", "nahi aayi"), ("नहीं", "nahi"),

@@ -40,9 +40,21 @@ def greedy(P: Problem, rule: str = "fcfs", filler_due: int | None = None) -> dic
             tool_use.setdefault(tl, []).append((r["start"], r["end"]))
         car_busy.setdefault(r["job"], []).append((r["start"], r["end"]))
 
+    # manager pins are hard rules: reserve their slots first so nothing else takes them
+    reserved: dict[str, list] = {}
+    by_tech = {t["id"]: t for t in P.techs}
+    for op in P.ops:
+        pin = op.pin or {}
+        if pin.get("start") is None or pin.get("tech") not in by_tech:
+            continue
+        slot = (pin["start"], pin["start"] + duration_for(op, by_tech[pin["tech"]]))
+        for busy in [tech_busy[pin["tech"]]] + ([bay_busy[pin["bay"]]] if pin.get("bay") in bay_busy else []):
+            busy.append(slot)
+            reserved.setdefault(op.id, []).append((busy, slot))
+
     def key(op):
         j = P.jobs[op.job]
-        emerg = 0 if j.get("emergency") else 1
+        emerg = -1 if op.pin else 0 if j.get("emergency") else 1
         if rule == "edd":
             due = j["promised"] if j.get("promised") is not None else (
                 filler_due if filler_due is not None and j.get("type") == "internal" else 10_000)
@@ -65,11 +77,21 @@ def greedy(P: Problem, rule: str = "fcfs", filler_due: int | None = None) -> dic
             earliest = max([op.earliest] + [ends[p] for p in op.preds if p in ends])
             best = None
             bays = eligible_bays(op, P.bays) if op.needs_bay else [None]
-            for t in eligible_techs(op, P.techs):
+            techs = eligible_techs(op, P.techs)
+            pin = op.pin or {}
+            for busy, slot in reserved.pop(op.id, []):
+                busy.remove(slot)
+            if pin.get("tech"):
+                techs = [t for t in techs if t["id"] == pin["tech"]]
+            if pin.get("bay") and op.needs_bay:
+                bays = [x for x in bays if x == pin["bay"]]
+            for t in techs:
                 d = duration_for(op, t)
                 cands = {earliest} | {e for _, e in tech_busy[t["id"]]} | {
                     e for b in bays if b for _, e in bay_busy[b]} | {e for _, e in car_busy.get(op.job, [])} | {
                     e for tl in op.tools for _, e in tool_use.get(tl, [])}
+                if pin.get("start") is not None:
+                    cands = {pin["start"]}
                 for s in sorted(c for c in cands if c >= earliest):
                     e = s + d
                     if e > P.horizon:

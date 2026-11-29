@@ -69,7 +69,7 @@ cd frontend && npm install && npm run dev        # http://localhost:5173 (proxie
 ### Tests, benchmark, demo recording
 ```bash
 cd backend
-PYTHONPATH=. pytest -q                                   # 33 tests
+PYTHONPATH=. pytest -q                                   # 43 tests
 PYTHONPATH=. python -m torque.simulate --days 90 --out benchmark_results.json
 PYTHONPATH=. python -m torque.record_demo                # writes demo_recording.json for the replay page
 ```
@@ -78,7 +78,7 @@ PYTHONPATH=. python -m torque.record_demo                # writes demo_recording
 
 ## 2. Five-minute demo script (for judges)
 
-**Before the demo,** add `TORQUE_REPEATABLE=1` to `backend/.env` and restart the server, so the same clicks give the same plans. `/api/health` shows `"solver": "repeatable"`.
+**Before the demo,** add `TORQUE_REPEATABLE=1` to `backend/.env` and restart the server, so the same clicks give the same plans. `/api/health` shows `"repeatable": true`.
 
 1. **9:00 am, morning plan.** 8 cars and 30 operations are planned together in under 0.4 s. Point at the metric cards and the Gantt chart (switch between *By bay* and *By technician*).
 2. **Parts delay (Hinglish).** Type `Ravi ki Swift ka water pump nahi hai, part missing`. Agent 4 compares the vendor against two nearby branches on delay cost plus transport, picks a branch, and messages it. For 8 seconds the board shows the **previous plan** as dashed blocks with a tag on each moved job; **Show changes** brings it back, and **What changed** lists every move with its reason.
@@ -88,6 +88,16 @@ PYTHONPATH=. python -m torque.record_demo                # writes demo_recording
 6. **Extra work.** The customer approves a WhatsApp-style request. Her promised time moves by the agreed minutes.
 7. **"Why not Rahul?"** Click an operation and pick another technician. Torque re-solves with that choice forced and explains the cost.
 8. **Play to 6 pm, then press End of day.** Agent 9 routes ratings and actual job times to the right agents. Updates go live only if they win on simulated days.
+
+**Reliability, live.** Open *Fault injection* on the manager screen and switch a fault on:
+
+| Switch | What happens |
+|---|---|
+| Claude off | Intake, triage and replies use built-in rules and templates (English, Hindi, Hinglish) |
+| Solver starved | The optimizer gets 5 ms, so the earliest-due-date fallback plans instead; the Guardian still asks before big changes |
+| Network drop | Screens show *Offline — reconnecting…*, keep the last plan, queue actions and resync afterwards (the queue is lost if the page is reloaded) |
+
+The same switches are available as `POST /api/faults` (manager only), and `/api/health` reports the current mode. A failed or slow Claude call (over 6 s) also falls back to rules for a minute.
 
 There is also a **hosted replay page** recorded from the real engine. Send it to judges who can't run the code.
 
@@ -145,9 +155,9 @@ On Windows, Torque opts its own process out of background power throttling, whic
 ```
 backend/torque/   models, scenario, optimizer, baselines, engine, agents, llm, simulate, store, api, record_demo,
                   auth (sign-in), roles (mechanic/customer views), lang (language detection + replies),
-                  users (accounts), speed (Windows throttling opt-out), changes (previous plan vs new)
+                  users (accounts), speed (Windows throttling opt-out), changes (previous plan vs new), faults (demo switches)
 backend/tests/    pytest suite
-frontend/src/     Login, App (manager), MechanicApp, CustomerApp, Presenter, Gantt, ChangeList, i18n
+frontend/src/     Login, App (manager), MechanicApp, CustomerApp, Presenter, Gantt, ChangeList, FaultPanel, OfflineBanner, i18n
 demo_page/        hosted replay page (index.html + demo.json)
 ```
 The API key stays in `backend/.env`, which is git-ignored. Never commit it.

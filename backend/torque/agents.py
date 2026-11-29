@@ -79,7 +79,9 @@ HOURS_WORDS = {"aadha ghanta": 30, "half an hour": 30, "half hour": 30, "ek ghan
 PART_WORDS = {"pump": "water pump", "gasket": "gasket", "pad": "brake pads", "brake pad": "brake pads",
               "battery": "battery", "filter": "oil filter"}
 SAFETY_WORDS = ["brake", "steering", "smoke", "fire", "airbag", "fuel leak", "overheat", "won't stop", "not stopping",
-                "failed", "fail ho", "band ho"]
+                "failed", "fail ho", "band ho", "dhuan", "aag lag"]
+BREAKDOWN_WORDS = ["fail", "not stopping", "smoke", "fire", "dhuan", "aag lag"]  # never means "work finished"
+ARRIVAL_WORDS = ["walk-in", "walk in", "new car", "nayi gaadi", "nai gaadi", "new gaadi", "just arrived"]
 
 
 class IntakeAgent:
@@ -159,13 +161,16 @@ class IntakeAgent:
             return Event(type="part_delay", customer=customer, part=part)
         if any(w in s for w in ["extra", "also need", "found", "additional", "bhi chahiye"]) and customer:
             return Event(type="extra_work", customer=customer, description=text[:60], minutes=minutes or 45, cost=cost)
+        if not customer and any(w in s for w in ARRIVAL_WORDS):
+            return Event(type="walk_in", description=text, urgent=urgent)
         if tech and any(w in s for w in ["back", "aa gaya", "returned", "wapas"]):
             return Event(type="tech_back", tech=tech)
         if tech and any(w in s for w in ["away", "road test", "going", "gaya", "ja raha", "leaving", "parts run",
                                           "break", "bahar"]):
             reason = "road test" if "road test" in s else ("parts run" if "part" in s else "away")
             return Event(type="tech_away", tech=tech, minutes=minutes or 30, reason=reason)
-        if any(w in s for w in ["done", "finished", "complete", "ho gaya", "khatam"]):
+        if (any(w in s for w in ["done", "finished", "complete", "ho gaya", "khatam"])
+                and not any(w in s for w in BREAKDOWN_WORDS)):
             return Event(type="op_done", customer=customer)
         if any(w in s for w in ["walk-in", "walk in", "just arrived", "new car", "aaya hai", "came in"]) or urgent:
             return Event(type="walk_in", description=text, urgent=urgent)
@@ -420,7 +425,8 @@ class TriageAgent:
         self.rate = dict(DEFAULT_WALKIN_RATE)
 
     def classify(self, desc: str) -> tuple[str, bool, str]:
-        s = " " + desc.lower() + " "
+        from .lang import normalize
+        s = " " + normalize(desc).lower() + " "  # so the safety rule also reads Hindi
         urgent = any(w in s for w in SAFETY_WORDS)  # hard safety rule: never overridden by the LLM
         cat = next((c for c, ws in KEYWORDS.items() if any(w in s for w in ws)), None)
         source = "rules"

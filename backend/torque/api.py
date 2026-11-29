@@ -18,7 +18,7 @@ from typing import Optional
 from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, File, HTTPException, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
@@ -28,6 +28,7 @@ load_dotenv()
 
 from . import auth
 from .engine import Engine
+from .faults import Faults
 from .roles import customer_action, customer_view, mechanic_action, mechanic_view
 from .llm import LLM
 from .scenario import build_scenario
@@ -41,6 +42,7 @@ app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], all
 LOCK = threading.Lock()
 STATE = {"engine": None, "version": 0}
 LLM_CLIENT = LLM()
+FAULTS = Faults()
 STORE = Store(default_path())
 
 
@@ -52,7 +54,8 @@ def new_engine(seed: int = 7, realistic: bool = True) -> Engine:
     ts = make_true_speed(random.Random(seed), p) if realistic else None
     STORE.new_run()
     mechanics = [u for u in auth.USERS.all() if u["role"] == "mechanic"]
-    return Engine(llm=LLM_CLIENT, store=STORE, noise=realistic, seed=seed, true_speed=ts, extra_techs=mechanics)
+    return Engine(llm=LLM_CLIENT, store=STORE, noise=realistic, seed=seed, true_speed=ts, extra_techs=mechanics,
+                  starved=FAULTS.solver_starved)
 
 
 def engine() -> Engine:
@@ -61,10 +64,31 @@ def engine() -> Engine:
     return STATE["engine"]
 
 
-def changed(extra: Optional[dict] = None) -> dict:
-    STATE["version"] += 1
+def log_claude_failure():
+    engine().say("SYS", "Claude didn't answer — using built-in rules and templates for the next minute.", "warn")
+
+
+LLM_CLIENT.on_unavailable = log_claude_failure
+
+
+@app.middleware("http")
+async def simulated_network_drop(request, call_next):
+    path = request.url.path
+    if FAULTS.network_down() and path.startswith("/api/") and path not in ("/api/health", "/api/faults"):
+        return JSONResponse({"detail": "Network drop (simulated)"}, status_code=503)
+    return await call_next(request)
+
+
+def manager_view() -> dict:
     snap = engine().snapshot()
     snap["version"] = STATE["version"]
+    snap["faults"] = FAULTS.view()
+    return snap
+
+
+def changed(extra: Optional[dict] = None) -> dict:
+    STATE["version"] += 1
+    snap = manager_view()
     if extra:
         snap["result"] = extra
     return snap
@@ -141,6 +165,12 @@ class SignupIn(BaseModel):
     car: str
 
 
+class FaultsIn(BaseModel):
+    claude_off: Optional[bool] = None
+    solver_starved: Optional[bool] = None
+    network_drop_seconds: Optional[int] = None
+
+
 class RoleAction(BaseModel):
     text: Optional[str] = None
     lang: Optional[str] = None
@@ -168,9 +198,7 @@ def role_view(u: dict) -> dict:
         if not u.get("job"):  # signed up, but no car booked in the workshop yet
             return {"role": "customer", "car": None, "me": {"name": u["name"], "car": u.get("car")}}
         return customer_view(e, u)
-    s = e.snapshot()
-    s["version"] = STATE["version"]
-    return s
+    return manager_view()
 
 
 # ---------------------------------------------------------------- sign-in and role screens
@@ -241,9 +269,30 @@ def customer_do(action: str, body: RoleAction, u=Depends(auth.require("customer"
 @app.get("/api/state")
 def state(_u=Depends(MANAGER)):
     with LOCK:
-        s = engine().snapshot()
-        s["version"] = STATE["version"]
-        return jsonable(s)
+        return jsonable(manager_view())
+
+
+@app.post("/api/faults")
+def set_faults(body: FaultsIn, _u=Depends(MANAGER)):
+    """Switch demo faults on or off. Every change is written to the agent log."""
+    with LOCK:
+        e = engine()
+        if body.claude_off is not None and body.claude_off != FAULTS.claude_off:
+            FAULTS.claude_off = LLM_CLIENT.switched_off = body.claude_off
+            if not body.claude_off:
+                LLM_CLIENT.paused_until = 0.0
+            e.say("SYS", "Fault injected: Claude is off — intake, triage and replies use built-in rules and templates."
+                  if body.claude_off else "Claude switched back on.", "warn" if body.claude_off else "info")
+        if body.solver_starved is not None and body.solver_starved != FAULTS.solver_starved:
+            FAULTS.solver_starved = e.starved = body.solver_starved
+            e.say("SYS", "Fault injected: optimizer starved (5 ms) — plans fall back to the earliest-due-date rule."
+                  if body.solver_starved else "Optimizer back to normal.", "warn" if body.solver_starved else "info")
+        if body.network_drop_seconds is not None:
+            FAULTS.drop_network(body.network_drop_seconds)
+            if FAULTS.network_down():
+                e.say("SYS", f"Fault injected: network drop for {FAULTS.seconds_left()} s — screens keep the last plan "
+                             f"and queue actions.", "warn")
+        return jsonable(changed())
 
 
 @app.post("/api/reset")
@@ -379,19 +428,30 @@ async def voice(audio: UploadFile = File(...), _u=Depends(MANAGER)):
 @app.get("/api/health")
 def health():
     return {"ok": True, "llm": LLM_CLIENT.enabled, "llm_error": LLM_CLIENT.last_error,
-            "solver": "repeatable" if engine().repeatable else "parallel"}
+            "solver": "starved" if FAULTS.solver_starved else "normal", "repeatable": engine().repeatable,
+            "push": "off" if FAULTS.network_down() else "on"}
 
 
 @app.websocket("/ws")
 async def ws(sock: WebSocket):
+    if FAULTS.network_down():
+        await sock.close(code=4503)
+        return
     u = auth.read_token(sock.query_params.get("token"))
-    if not u:
+    await sock.accept()
+    if not u:  # accepted first so the browser receives the code and doesn't mistake this for being offline
         await sock.close(code=4401)
         return
-    await sock.accept()
     last = -1
     try:
         while True:
+            if FAULTS.network_down():
+                await sock.close(code=4503)
+                return
+            if not LOCK.locked() and FAULTS.just_restored():  # order: don't use it up while busy
+                with LOCK:
+                    engine().say("SYS", "Connection restored — screens resynced.", "info")
+                    STATE["version"] += 1
             if STATE["version"] != last and not LOCK.locked():
                 with LOCK:
                     v = role_view(u)

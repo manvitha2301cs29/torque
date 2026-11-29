@@ -1,7 +1,61 @@
 let TOKEN = null;
 export function setToken(t) { TOKEN = t; }
 
+// ------------------------------------------------------------------ offline handling
+// While offline, actions are kept in order (in memory) and sent once the connection is back.
+let online = true, flushing = false, retryTimer = null;
+const queue = [];
+const watchers = new Set();
+const notify = () => watchers.forEach((f) => f({ online, queued: queue.length }));
+export const net = {
+  state: () => ({ online, queued: queue.length }),
+  watch: (f) => { watchers.add(f); return () => watchers.delete(f); },
+};
+function setOnline(value) {
+  if (online !== value) { online = value; notify(); }
+  if (online && queue.length) flush();
+}
+const isOffline = (e) => e.status === 503 || e instanceof TypeError; // TypeError: fetch couldn't connect
+
+function enqueue(args) {
+  const item = { args };
+  item.sent = new Promise((resolve, reject) => Object.assign(item, { resolve, reject }));
+  item.sent.catch(() => {});
+  queue.push(item);
+  notify();
+  if (!retryTimer) retryTimer = setInterval(flush, 2000);
+  return { queued: true, sent: item.sent };
+}
+
+async function flush() {
+  if (flushing) return;
+  flushing = true;
+  while (queue.length) {
+    const item = queue[0];
+    try { item.resolve(await send(...item.args)); }
+    catch (e) {
+      if (isOffline(e)) break;
+      item.reject(e);
+    }
+    queue.shift();
+    notify();
+  }
+  flushing = false;
+  if (!queue.length) { clearInterval(retryTimer); retryTimer = null; setOnline(true); }
+}
+
 async function call(path, body, method = "POST", token = TOKEN) {
+  const queueable = method === "POST" && token && path !== "/api/faults";
+  if (queueable && (!online || queue.length)) return enqueue([path, body, method, token]);
+  try { return await send(path, body, method, token); }
+  catch (e) {
+    if (!queueable || !isOffline(e)) throw e;
+    setOnline(false);
+    return enqueue([path, body, method, token]);
+  }
+}
+
+async function send(path, body, method, token) {
   const headers = { "Content-Type": "application/json" };
   if (token) headers.Authorization = `Bearer ${token}`;
   const r = await fetch(path, {
@@ -40,6 +94,7 @@ export const api = {
   rate: (job, rating) => call("/api/rate", { job, rating }),
   endOfDay: () => call("/api/end_of_day"),
   benchmark: () => call("/api/benchmark", null, "GET"),
+  faults: (change) => call("/api/faults", change),
 };
 
 // mechanic / customer API, bound to one token (the presenter view holds three at once)
@@ -58,8 +113,12 @@ export function openLive(token, onData) {
     try {
       const proto = location.protocol === "https:" ? "wss" : "ws";
       ws = new WebSocket(`${proto}://${location.host}/ws?token=${encodeURIComponent(token)}`);
-      ws.onmessage = (m) => { try { onData(JSON.parse(m.data)); } catch {} };
-      ws.onclose = () => { if (!closed) retry = setTimeout(connect, 1500); };
+      ws.onmessage = (m) => { setOnline(true); try { onData(JSON.parse(m.data)); } catch {} };
+      ws.onclose = (e) => {
+        if (closed) return;
+        if (e.code !== 4401) setOnline(false); // 4401: signed out, not offline
+        retry = setTimeout(connect, 1500);
+      };
     } catch {}
   };
   connect();

@@ -18,6 +18,9 @@ except Exception:  # pragma: no cover
     anthropic = None
 
 DEFAULT_MODELS = ["claude-haiku-5-5", "claude-sonnet-5-5", "claude-haiku-4-5", "claude-sonnet-4-5"]
+# Calls run while the workshop is locked, so a slow or dead API must be given up on quickly.
+TIMEOUT_SECONDS = 6.0
+PAUSE_AFTER_FAILURE_SECONDS = 60
 
 
 class LLM:
@@ -28,15 +31,18 @@ class LLM:
         self.client = None
         self.last_error = None
         self.calls = 0
+        self.switched_off = False      # fault injection
+        self.paused_until = 0.0        # set after a failed call, so later requests don't wait again
+        self.on_unavailable = None     # called once per failure, to log the fallback
         if self.api_key and anthropic is not None:
             try:
-                self.client = anthropic.Anthropic(api_key=self.api_key, timeout=15.0, max_retries=1)
+                self.client = anthropic.Anthropic(api_key=self.api_key, timeout=TIMEOUT_SECONDS, max_retries=0)
             except Exception as e:  # pragma: no cover
                 self.last_error = str(e)
 
     @property
     def enabled(self) -> bool:
-        return self.client is not None
+        return self.client is not None and not self.switched_off and time.monotonic() >= self.paused_until
 
     def _create(self, **kw):
         last = None
@@ -55,6 +61,9 @@ class LLM:
                     continue  # try the next model name
                 break
         self.last_error = f"{type(last).__name__}: {last}" if last else None
+        self.paused_until = time.monotonic() + PAUSE_AFTER_FAILURE_SECONDS
+        if self.on_unavailable:
+            self.on_unavailable()
         return None
 
     def structured(self, system: str, user: str, tool_name: str, schema: dict, max_tokens: int = 400):

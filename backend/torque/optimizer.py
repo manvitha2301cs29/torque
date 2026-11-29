@@ -35,6 +35,7 @@ LATE_TIERS = [(10, 10), (20, 30), (None, 80)]  # first 10 min: 10/min, next 20: 
 # Counting work instead of seconds gives the same plan every run, on a busy or a slow machine too.
 WORK_BUDGET = {"emergency": 0.05, "promises": 0.1, "buffer": 0.02, "efficiency": 0.008, "flat": 0.15}
 STANDARD_TIME_LIMIT = 0.35
+STARVED_TIME_LIMIT = 0.005  # fault injection: too little time to find any plan
 
 
 def lateness_cost(late_min: float, ctype: str, sla: int = 0) -> int:
@@ -95,6 +96,7 @@ class Problem:
     buffer_window: Optional[tuple] = None  # elastic buffer: hours with high walk-in risk (start, end)
     # True: same inputs give the same plan (one search). False: parallel searches, results vary a little.
     repeatable: bool = False
+    starved: bool = False  # fault injection: no warm start, no retry, 5 ms
 
 
 def duration_for(op: ProblemOp, tech: dict) -> int:
@@ -145,6 +147,10 @@ def _hint_lateness(P: Problem, plan: dict) -> int:
 
 def solve(problem: Problem, use_freeze: bool = True) -> dict:
     t0 = time.time()
+    if problem.starved:
+        res = _solve(problem, use_freeze)
+        res["seconds"] = round(time.time() - t0, 2)
+        return res
     # warm start: a fast earliest-due-date plan gives CP-SAT a good first solution
     from .baselines import greedy
     hint = greedy(problem, "edd")["plan"]
@@ -412,7 +418,9 @@ def _solve(P: Problem, use_freeze: bool, hint: Optional[dict] = None) -> dict:
             continue
         expr = sum(terms)
         m.Minimize(expr)
-        if P.repeatable:
+        if P.starved:
+            solver.parameters.max_time_in_seconds = STARVED_TIME_LIMIT
+        elif P.repeatable:
             solver.parameters.max_deterministic_time = WORK_BUDGET[name] * P.time_limit / STANDARD_TIME_LIMIT
         else:
             # time budget shared between the remaining levels: keeping promises gets most of it

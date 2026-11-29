@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { openLive, roleApi, store } from "./api";
 import { L } from "./i18n";
+import OfflineBanner from "./OfflineBanner.jsx";
 import { Logo } from "./Login.jsx";
 import { Chat, useSpeech } from "./MechanicApp.jsx";
 
@@ -20,10 +21,16 @@ export default function CustomerApp({ user, token, onLogout, embedded = false })
   const act = async (action, body = {}, said) => {
     setBusy(true); setErr(null);
     if (said) setChat((c) => [...c, { me: true, text: said }]);
-    try {
-      const r = await rapi.customer(action, { lang, ...body });
+    const apply = (r) => {
       setV(r.view);
       if (r.reply) setChat((c) => [...c, { me: false, text: r.reply }]);
+    };
+    try {
+      const r = await rapi.customer(action, { lang, ...body });
+      if (r.queued) {
+        setChat((c) => [...c, { me: false, text: t.queued }]);
+        r.sent.then(apply).catch((e) => setErr(e.message));
+      } else apply(r);
     } catch (e) { setErr(e.message); }
     finally { setBusy(false); }
   };
@@ -64,6 +71,7 @@ export default function CustomerApp({ user, token, onLogout, embedded = false })
         </header>
 
         <main className="px-[18px] pt-3.5 pb-6 flex flex-col gap-3.5">
+          <OfflineBanner text={t.offline} queuedText={t.waiting} />
           {err && <div role="alert" className="text-hotdark text-[13px] font-semibold">{err}</div>}
           <section className="bg-coal text-[#f2f1ee] rounded-2xl p-[18px]" aria-label="Your car">
             <div className="text-[13px] text-[#b5b4af]">{t.hi} {c.customer} · {c.car}</div>

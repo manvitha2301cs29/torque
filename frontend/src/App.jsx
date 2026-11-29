@@ -1,7 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import Gantt from "./Gantt.jsx";
 import ChangeList from "./ChangeList.jsx";
-import { api, clock, openLive } from "./api";
+import FaultPanel from "./FaultPanel.jsx";
+import OfflineBanner from "./OfflineBanner.jsx";
+import { api, clock, net, openLive } from "./api";
 import { Logo } from "./Login.jsx";
 
 const AGENT_COLORS = {
@@ -106,6 +108,7 @@ export default function App({ user, token, onLogout, embedded = false }) {
     busyRef.current = true; setBusy(true); setErr(null);
     try {
       const s = await fn();
+      if (s?.queued) { s.sent.then((x) => x?.blocks && setSnap(x)).catch((e) => setErr(e.message)); return; }
       if (s && s.blocks) setSnap(s);
       return s;
     } catch (e) { setErr(e.message); }
@@ -122,7 +125,7 @@ export default function App({ user, token, onLogout, embedded = false }) {
     if (!playing) return;
     const id = setInterval(() => {
       if (snap && snap.now >= 540) { setPlaying(false); return; }
-      if (!busyRef.current && !snap?.pending && !Object.keys(snap?.quotes || {}).length) run(() => api.advance(5));
+      if (net.state().online && !busyRef.current && !snap?.pending && !Object.keys(snap?.quotes || {}).length) run(() => api.advance(5));
     }, 800);
     return () => clearInterval(id);
   }, [playing, snap]);
@@ -210,6 +213,7 @@ export default function App({ user, token, onLogout, embedded = false }) {
         </div>
       </header>
 
+      <OfflineBanner text="Offline — reconnecting… showing the last plan." queuedText={(n) => `${n} action${n === 1 ? "" : "s"} waiting to send`} />
       {err && <div className="bg-red-50 text-cred text-[12.5px] px-5 py-1.5 border-b border-red-200">{err}</div>}
 
       {/* metrics */}
@@ -380,6 +384,8 @@ export default function App({ user, token, onLogout, embedded = false }) {
           ))}
 
           {sel && <SelectedOp sel={sel} snap={snap} run={run} whyText={whyText} setWhyText={setWhyText} />}
+
+          <FaultPanel faults={snap.faults} llm={snap.llm} run={run} />
 
           <Card title="What changed" right={<span className="text-[10.5px] text-slate-400">previous plan → new plan</span>}>
             <ChangeList history={snap.change_history} />
