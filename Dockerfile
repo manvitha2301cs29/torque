@@ -1,8 +1,8 @@
-# Torque: one container serving the API and the built dashboard on port 8000
+# Torque: one container serving the API and the built dashboard. Listens on $PORT (8000 if unset).
 FROM node:22-slim AS web
 WORKDIR /web
 COPY frontend/package*.json ./
-RUN npm install
+RUN npm ci
 COPY frontend/ ./
 RUN npx vite build
 
@@ -15,4 +15,5 @@ COPY --from=web /web/dist frontend/dist
 WORKDIR /app/backend
 ENV PYTHONPATH=/app/backend
 EXPOSE 8000
-CMD ["uvicorn", "torque.api:app", "--host", "0.0.0.0", "--port", "8000"]
+# shell form so the hosting platform's PORT is used; exec lets uvicorn receive stop signals
+CMD ["sh", "-c", "exec uvicorn torque.api:app --host 0.0.0.0 --port ${PORT:-8000}"]

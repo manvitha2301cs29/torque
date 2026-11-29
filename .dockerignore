@@ -8,3 +8,5 @@ backend/*.db
 .git
 .vscode
 **/.pytest_cache
+backend/.env
+backend/.env.*

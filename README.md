@@ -60,6 +60,9 @@ docker build -t torque .
 docker run -p 8000:8000 --env-file backend/.env torque
 ```
 
+### Put it online
+See [DEPLOY.md](DEPLOY.md) for step-by-step hosting on Render, including measured speed limits of small plans.
+
 ### Development mode (hot reload)
 ```bash
 cd backend && PYTHONPATH=. uvicorn torque.api:app --reload --port 8000

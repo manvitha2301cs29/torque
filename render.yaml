@@ -1,0 +1,19 @@
+# Render Blueprint: one web service running the Dockerfile. Step-by-step guide: DEPLOY.md
+services:
+  - type: web
+    name: torque
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    autoDeployTrigger: "off"   # a teammate's push must not restart the app mid-demo; deploy by hand
+    envVars:
+      # Required on small servers: the default parallel solver gives poor plans without a full CPU
+      - key: TORQUE_REPEATABLE
+        value: "1"
+      - key: TORQUE_SECRET
+        generateValue: true
+      - key: ANTHROPIC_API_KEY
+        sync: false            # typed into the Render dashboard, never stored in the repo
+      - key: TORQUE_STAFF_PASSWORD
+        sync: false            # first password for neha, farhan, amit, imran, sanjay (8+ characters)
