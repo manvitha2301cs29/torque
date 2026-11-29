@@ -46,7 +46,7 @@ def make_true_speed(rng: random.Random, engine: Engine) -> dict:
 
 
 def run_day(seed: int, policy: str = "torque", config: dict | None = None, time_limit: float = 0.3,
-            verbose: bool = False) -> dict:
+            verbose: bool = False, extra_techs: list | None = None) -> dict:
     rng = random.Random(seed)
     nrng = np.random.default_rng(seed)
     probe = Engine.__new__(Engine)  # cheap: only to read the scenario's technicians for true speeds
@@ -54,7 +54,8 @@ def run_day(seed: int, policy: str = "torque", config: dict | None = None, time_
     _, techs, *_ = build_scenario()
     probe.techs = techs
     true_speed = make_true_speed(rng, probe)
-    e = Engine(policy=policy, sim=True, seed=seed, time_limit=time_limit, config=config, true_speed=true_speed)
+    e = Engine(policy=policy, sim=True, seed=seed, time_limit=time_limit, config=config, true_speed=true_speed,
+               extra_techs=extra_techs)
 
     events: list[tuple[int, int, dict]] = []
     order = 0

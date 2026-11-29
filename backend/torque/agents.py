@@ -665,8 +665,13 @@ class FeedbackRouterAgent:
         self.e = engine
 
     def run(self, validate_days: int = 2) -> dict:
+        from .scenario import build_scenario
         from .simulate import run_day
         e = self.e
+        # the simulated days must have the same team as the live workshop
+        built_in = build_scenario()[1]
+        added = [{"tech": t.id, "name": t.name, "skills": sorted(t.skills)} for t in e.techs.values()
+                 if t.id not in built_in]
         report = []
         e.say("A9", "End of day: collecting feedback — job times, ratings, no-shows, parts, walk-ins, "
                     "manager overrides.", "learn")
@@ -704,10 +709,11 @@ class FeedbackRouterAgent:
         score_cur = score_new = None
         if has_param_change:
             e.say("A9", f"Testing proposed updates on {validate_days} simulated days before going live…", "learn")
-            score_cur = sum(run_day(seed=100 + i, policy="torque", config=current, time_limit=0.25)["day_cost"]
-                            for i in range(validate_days))
-            score_new = sum(run_day(seed=100 + i, policy="torque", config=candidate, time_limit=0.25)["day_cost"]
-                            for i in range(validate_days))
+            def cost(config):
+                return sum(run_day(seed=100 + i, policy="torque", config=config, time_limit=0.25,
+                                   extra_techs=added)["day_cost"] for i in range(validate_days))
+
+            score_cur, score_new = cost(current), cost(candidate)
             accepted = score_new <= score_cur
             if accepted:
                 for (tid, skill), f in speed_update.items():
