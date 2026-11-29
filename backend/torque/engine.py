@@ -31,6 +31,10 @@ AGENT_NAMES = {
 }
 
 
+def repeatable_setting() -> bool:
+    return os.getenv("TORQUE_REPEATABLE", "").lower() in ("1", "true", "yes")
+
+
 class Engine:
     def __init__(self, policy: str = "torque", llm=None, sim: bool = False, seed: int = 0,
                  time_limit: float = 0.35, store=None, network_priors: Optional[dict] = None,
@@ -47,8 +51,7 @@ class Engine:
         self.seed = seed
         self.starved = starved  # fault injection: the optimizer gets no time
         # same inputs -> same plan (tests, stage demo); off by default, the original parallel search
-        self.repeatable = (os.getenv("TORQUE_REPEATABLE", "").lower() in ("1", "true", "yes")
-                           if repeatable is None else repeatable)
+        self.repeatable = repeatable_setting() if repeatable is None else repeatable
         self.time_limit = time_limit
         self.llm = llm
         self.store = store            # SQLite store (optional)

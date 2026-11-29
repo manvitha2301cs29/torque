@@ -69,7 +69,7 @@ cd frontend && npm install && npm run dev        # http://localhost:5173 (proxie
 ### Tests, benchmark, demo recording
 ```bash
 cd backend
-PYTHONPATH=. pytest -q                                   # 43 tests
+PYTHONPATH=. pytest -q                                   # 46 tests
 PYTHONPATH=. python -m torque.simulate --days 90 --out benchmark_results.json
 PYTHONPATH=. python -m torque.record_demo                # writes demo_recording.json for the replay page
 ```
@@ -77,6 +77,18 @@ PYTHONPATH=. python -m torque.record_demo                # writes demo_recording
 ---
 
 ## 2. Five-minute demo script (for judges)
+
+**Autopilot.** Press **▶ Autopilot** on the manager or presenter screen to play this story live on the real engine, with a caption on every screen (English or Hindi). **Pause**, **Next step** and **Stop** control it. It takes about 2 minutes at the default 7 seconds per step, restarts the workshop day, and always uses repeatable planning. The end-of-day step takes several seconds, and screens don't update while it runs. API: `POST /api/demo/autopilot` with `{"action": "start" | "pause" | "resume" | "next" | "stop"}` (manager only).
+
+**Backup video** for the stage (Windows, macOS or Linux):
+```bash
+pip install playwright
+python -m playwright install chromium
+cd frontend && npm install && npx vite build
+cd ../backend
+python -m torque.record_video            # saves backend/demo_video.webm (1600x900); open it in Chrome or Edge
+```
+The recorder starts its own temporary server. It uses your Claude key if `backend/.env` has one.
 
 **Before the demo,** add `TORQUE_REPEATABLE=1` to `backend/.env` and restart the server, so the same clicks give the same plans. `/api/health` shows `"repeatable": true`.
 
@@ -155,9 +167,9 @@ On Windows, Torque opts its own process out of background power throttling, whic
 ```
 backend/torque/   models, scenario, optimizer, baselines, engine, agents, llm, simulate, store, api, record_demo,
                   auth (sign-in), roles (mechanic/customer views), lang (language detection + replies),
-                  users (accounts), speed (Windows throttling opt-out), changes (previous plan vs new), faults (demo switches)
+                  users (accounts), speed (Windows throttling opt-out), changes (previous plan vs new), faults (demo switches), autopilot (scripted demo), record_video
 backend/tests/    pytest suite
-frontend/src/     Login, App (manager), MechanicApp, CustomerApp, Presenter, Gantt, ChangeList, FaultPanel, OfflineBanner, i18n
+frontend/src/     Login, App (manager), MechanicApp, CustomerApp, Presenter, Gantt, ChangeList, FaultPanel, OfflineBanner, Autopilot, i18n
 demo_page/        hosted replay page (index.html + demo.json)
 ```
 The API key stays in `backend/.env`, which is git-ignored. Never commit it.

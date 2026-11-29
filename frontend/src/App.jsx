@@ -3,6 +3,7 @@ import Gantt from "./Gantt.jsx";
 import ChangeList from "./ChangeList.jsx";
 import FaultPanel from "./FaultPanel.jsx";
 import OfflineBanner from "./OfflineBanner.jsx";
+import { AutopilotControls, CaptionBanner } from "./Autopilot.jsx";
 import { api, clock, net, openLive } from "./api";
 import { Logo } from "./Login.jsx";
 
@@ -143,6 +144,9 @@ export default function App({ user, token, onLogout, embedded = false }) {
     return () => clearTimeout(id);
   }, [version]);
 
+  const autopilotOn = !!snap?.autopilot?.active;
+  useEffect(() => { if (autopilotOn) setPlaying(false); }, [autopilotOn]);
+
   const sendText = async (t) => {
     const msg = (t ?? text).trim();
     if (!msg) return;
@@ -195,7 +199,8 @@ export default function App({ user, token, onLogout, embedded = false }) {
             <div className="text-[26px] font-bold leading-none tabular-nums">{snap.clock}</div>
             <div className="text-[10.5px] text-slate-400">workshop clock</div>
           </div>
-          <Btn kind={playing ? "amber" : "primary"} onClick={() => setPlaying(!playing)} disabled={snap.now >= 540}>
+          {!embedded && <AutopilotControls ap={snap.autopilot} onAction={(a) => run(() => api.autopilot(a))} />}
+          <Btn kind={playing ? "amber" : "primary"} onClick={() => setPlaying(!playing)} disabled={snap.now >= 540 || autopilotOn}>
             {playing ? "❚❚ Pause" : "▶ Play"}
           </Btn>
           <Btn onClick={() => run(() => api.advance(15))} disabled={busy || snap.now >= 540}>+15 min</Btn>
@@ -213,6 +218,7 @@ export default function App({ user, token, onLogout, embedded = false }) {
         </div>
       </header>
 
+      {!embedded && <CaptionBanner ap={snap.autopilot} />}
       <OfflineBanner text="Offline — reconnecting… showing the last plan." queuedText={(n) => `${n} action${n === 1 ? "" : "s"} waiting to send`} />
       {err && <div className="bg-red-50 text-cred text-[12.5px] px-5 py-1.5 border-b border-red-200">{err}</div>}
 

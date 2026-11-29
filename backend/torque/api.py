@@ -13,21 +13,22 @@ import os
 import random
 import threading
 from pathlib import Path
-from typing import Optional
+from typing import Literal, Optional
 
 from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, File, HTTPException, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 # load .env before the local imports, which read settings as soon as they load
 load_dotenv(Path(__file__).resolve().parents[1] / ".env")
 load_dotenv()
 
 from . import auth
-from .engine import Engine
+from .autopilot import DEFAULT_DELAY, Autopilot
+from .engine import Engine, repeatable_setting
 from .faults import Faults
 from .roles import customer_action, customer_view, mechanic_action, mechanic_view
 from .llm import LLM
@@ -46,7 +47,7 @@ FAULTS = Faults()
 STORE = Store(default_path())
 
 
-def new_engine(seed: int = 7, realistic: bool = True) -> Engine:
+def new_engine(seed: int = 7, realistic: bool = True, repeatable: Optional[bool] = None) -> Engine:
     class _P:  # read technicians to draw "real" speeds for realistic job times
         pass
     p = _P()
@@ -55,7 +56,7 @@ def new_engine(seed: int = 7, realistic: bool = True) -> Engine:
     STORE.new_run()
     mechanics = [u for u in auth.USERS.all() if u["role"] == "mechanic"]
     return Engine(llm=LLM_CLIENT, store=STORE, noise=realistic, seed=seed, true_speed=ts, extra_techs=mechanics,
-                  starved=FAULTS.solver_starved)
+                  starved=FAULTS.solver_starved, repeatable=repeatable)
 
 
 def engine() -> Engine:
@@ -83,7 +84,20 @@ def manager_view() -> dict:
     snap = engine().snapshot()
     snap["version"] = STATE["version"]
     snap["faults"] = FAULTS.view()
+    snap["autopilot"] = AUTOPILOT.view()
     return snap
+
+
+def reset_for_autopilot():
+    # repeatable plans, so the demo tells the same story every time
+    STATE["engine"] = new_engine(repeatable=True)
+
+
+def publish():
+    STATE["version"] += 1
+
+
+AUTOPILOT = Autopilot(LOCK, reset_for_autopilot, engine, publish)
 
 
 def changed(extra: Optional[dict] = None) -> dict:
@@ -190,6 +204,11 @@ def ensure_technician(e: Engine, u: dict):
 
 
 def role_view(u: dict) -> dict:
+    """This user's screen, with the demo caption if the autopilot is running."""
+    return {**screen(u), "autopilot": AUTOPILOT.view()}
+
+
+def screen(u: dict) -> dict:
     e = engine()
     if u["role"] == "mechanic":
         ensure_technician(e, u)
@@ -248,7 +267,8 @@ def mechanic_do(action: str, body: RoleAction, u=Depends(auth.require("mechanic"
         ensure_technician(engine(), u)
         r = mechanic_action(engine(), u, action, body.model_dump(exclude_none=True))
         changed()
-        v = mechanic_view(engine(), u)
+        v = role_view(u)
+        v["version"] = STATE["version"]
         return jsonable({"reply": r.get("reply"), "lang": r.get("lang"), "view": v})
 
 
@@ -261,7 +281,8 @@ def customer_do(action: str, body: RoleAction, u=Depends(auth.require("customer"
     with LOCK:
         r = customer_action(engine(), u, action, body.model_dump(exclude_none=True))
         changed()
-        v = customer_view(engine(), u)
+        v = role_view(u)
+        v["version"] = STATE["version"]
         return jsonable({"reply": r.get("reply"), "lang": r.get("lang"), "view": v})
 
 
@@ -295,8 +316,29 @@ def set_faults(body: FaultsIn, _u=Depends(MANAGER)):
         return jsonable(changed())
 
 
+class AutopilotIn(BaseModel):
+    action: Literal["start", "pause", "resume", "next", "stop"] = "start"
+    delay: float = Field(DEFAULT_DELAY, ge=1, le=60)  # seconds between steps
+
+
+@app.post("/api/demo/autopilot")
+def autopilot(body: AutopilotIn = AutopilotIn(), _u=Depends(MANAGER)):
+    """Play the scripted demo day live, step by step, with captions on every screen."""
+    if body.action == "start":
+        AUTOPILOT.start(body.delay)
+    elif body.action == "next":
+        AUTOPILOT.next()
+    elif body.action == "stop":
+        AUTOPILOT.stop()
+    else:
+        AUTOPILOT.pause(body.action == "pause")
+    with LOCK:
+        return jsonable(manager_view())
+
+
 @app.post("/api/reset")
 def reset(body: Reset = Reset(), _u=Depends(MANAGER)):
+    AUTOPILOT.stop()
     with LOCK:
         STATE["engine"] = new_engine(body.seed, body.realistic)
         return jsonable(changed())
@@ -428,7 +470,7 @@ async def voice(audio: UploadFile = File(...), _u=Depends(MANAGER)):
 @app.get("/api/health")
 def health():
     return {"ok": True, "llm": LLM_CLIENT.enabled, "llm_error": LLM_CLIENT.last_error,
-            "solver": "starved" if FAULTS.solver_starved else "normal", "repeatable": engine().repeatable,
+            "solver": "starved" if FAULTS.solver_starved else "normal", "repeatable": STATE["engine"].repeatable if STATE["engine"] else repeatable_setting(),
             "push": "off" if FAULTS.network_down() else "on"}
 
 

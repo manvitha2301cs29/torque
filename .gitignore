@@ -8,3 +8,4 @@ backend/*.db
 .env
 .env.*
 !.env.example
+*.webm

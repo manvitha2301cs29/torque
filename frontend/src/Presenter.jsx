@@ -3,6 +3,7 @@ import App from "./App.jsx";
 import MechanicApp from "./MechanicApp.jsx";
 import CustomerApp from "./CustomerApp.jsx";
 import { api, login, openLive } from "./api";
+import { AutopilotControls, CaptionBanner } from "./Autopilot.jsx";
 
 const DEMO_PASSWORD = "torque123";
 
@@ -36,11 +37,12 @@ export default function Presenter({ managerSession, onExit }) {
   );
 
   return (
-    <div className="min-h-screen bg-coal text-[#f2f1ee] px-6 py-4 flex flex-col gap-3">
+    <div className="h-screen min-h-[600px] overflow-hidden bg-coal text-[#f2f1ee] px-6 py-4 flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <span className="font-display font-bold text-[24px]">Presenter view</span>
         <span className="text-[14px] text-[#a8a7a2]">Same engine, three screens, updating live · {snap?.clock}</span>
         <div className="ml-auto flex flex-wrap gap-2 items-center">
+          <AutopilotControls ap={snap?.autopilot} onAction={(a) => fire(() => api.autopilot(a))} />
           <span className="text-[13px] text-[#a8a7a2]">Fire an event:</span>
           <Btn hot onClick={() => fire(() => api.event({ type: "part_delay", job: "C1" }))}>Swift part missing</Btn>
           <Btn onClick={() => fire(() => api.event({ type: "no_show", job: "C6" }))}>No-show</Btn>
@@ -51,6 +53,7 @@ export default function Presenter({ managerSession, onExit }) {
           <button onClick={onExit} className="text-[13px] underline ml-2">Exit</button>
         </div>
       </div>
+      <CaptionBanner ap={snap?.autopilot} />
       {err && <div role="alert" className="text-[#ff8a6b] text-[13px]">{err}</div>}
 
       <div className="grid grid-cols-[minmax(320px,380px)_minmax(0,1fr)_minmax(320px,380px)] gap-5 text-[13px] text-[#c9c8c3]">
@@ -59,12 +62,12 @@ export default function Presenter({ managerSession, onExit }) {
         <div><b className="text-hot">3</b> Customer (Ravi) — sees the new time</div>
       </div>
 
-      <div className="grid grid-cols-[minmax(320px,380px)_minmax(0,1fr)_minmax(320px,380px)] gap-5 flex-1 min-h-0">
-        <div className="rounded-[26px] overflow-auto ring-[6px] ring-[#2a2a29] h-[calc(100vh-150px)] bg-paper">
+      <div className="grid grid-cols-[minmax(320px,380px)_minmax(0,1fr)_minmax(320px,380px)] grid-rows-[minmax(0,1fr)] gap-5 flex-1 min-h-0 pb-1.5">
+        <div className="rounded-[26px] overflow-auto ring-[6px] ring-[#2a2a29] min-h-0 bg-paper">
           {mech ? <MechanicApp user={mech.user} token={mech.token} embedded /> : <div className="p-6 text-mut">Signing in Arun…</div>}
         </div>
-        <div className="flex flex-col gap-3 min-w-0">
-          <div className="rounded-xl overflow-auto ring-[6px] ring-[#2a2a29] bg-paper text-ink h-[calc(100vh-260px)]">
+        <div className="flex flex-col gap-3 min-w-0 min-h-0">
+          <div className="rounded-xl overflow-auto ring-[6px] ring-[#2a2a29] bg-paper text-ink flex-1 min-h-0">
             <div style={{ zoom: 0.62, width: 1440 }}>
               <App user={managerSession.user} token={managerSession.token} embedded />
             </div>
@@ -76,7 +79,7 @@ export default function Presenter({ managerSession, onExit }) {
           </div>
           {moved && <div className="text-[12px] text-[#a8a7a2] truncate">Latest: {moved.text}</div>}
         </div>
-        <div className="rounded-[26px] overflow-auto ring-[6px] ring-[#2a2a29] h-[calc(100vh-150px)] bg-white">
+        <div className="rounded-[26px] overflow-auto ring-[6px] ring-[#2a2a29] min-h-0 bg-white">
           {cust ? <CustomerApp user={cust.user} token={cust.token} embedded /> : <div className="p-6 text-mut">Signing in Ravi…</div>}
         </div>
       </div>

@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { openLive, roleApi, store } from "./api";
 import { L } from "./i18n";
 import OfflineBanner from "./OfflineBanner.jsx";
+import { CaptionBanner } from "./Autopilot.jsx";
 import { Logo } from "./Login.jsx";
 import { Chat, useSpeech } from "./MechanicApp.jsx";
 
@@ -71,6 +72,7 @@ export default function CustomerApp({ user, token, onLogout, embedded = false })
         </header>
 
         <main className="px-[18px] pt-3.5 pb-6 flex flex-col gap-3.5">
+          {!embedded && <CaptionBanner ap={v.autopilot} lang={lang} label={t.demo} />}
           <OfflineBanner text={t.offline} queuedText={t.waiting} />
           {err && <div role="alert" className="text-hotdark text-[13px] font-semibold">{err}</div>}
           <section className="bg-coal text-[#f2f1ee] rounded-2xl p-[18px]" aria-label="Your car">
