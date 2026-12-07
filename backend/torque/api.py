@@ -20,7 +20,8 @@ from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi import Request
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -38,6 +39,7 @@ from .scenario import build_scenario
 from .settings import MAX_AUDIO_BYTES, MAX_TEXT, cors_origins, production
 from .simulate import make_true_speed
 from . import voice as stt
+from . import whatsapp
 from .db import kind as db_kind
 from .store import Store
 from .tune import load_global_defaults, summary as tuning_summary
@@ -50,6 +52,14 @@ LOCK = threading.Lock()
 STATE = {"engine": None, "version": 0}
 LLM_CLIENT = LLM()
 FAULTS = Faults()
+
+
+def phone_of(kind: str, key: str) -> Optional[str]:
+    u = auth.USERS.find(role="customer", job=key) if kind == "job" else auth.USERS.find(role="mechanic", tech=key)
+    return u.get("phone") if u else None
+
+
+WHATSAPP = whatsapp.WhatsApp(phone_of)
 STORE = Store(default_path())
 
 
@@ -65,6 +75,9 @@ def new_engine(seed: int = 7, realistic: bool = True, repeatable: Optional[bool]
     e = Engine(llm=LLM_CLIENT, store=STORE, noise=realistic, seed=seed, true_speed=ts, extra_techs=mechanics,
                starved=FAULTS.solver_starved, repeatable=repeatable, config=tuned)
     e.say("A9", message, "info")
+    e.notifier = WHATSAPP
+    if not WHATSAPP.live and os.getenv("TORQUE_WHATSAPP_LIVE"):
+        e.say("A8b", "WhatsApp stays simulated — missing: " + ", ".join(whatsapp.missing_settings()) + ".", "warn")
     return e
 
 
@@ -476,6 +489,49 @@ async def transcript_of(audio: UploadFile, lang: Optional[str]) -> str:
         raise HTTPException(err.status, str(err))
 
 
+def twilio_params(request: Request, form) -> tuple[str, dict]:
+    """The URL Twilio signed (PUBLIC_URL behind a proxy) and the posted fields."""
+    public = os.getenv("PUBLIC_URL", "").rstrip("/")
+    url = public + request.url.path if public else str(request.url)
+    return url, {k: v for k, v in form.items()}
+
+
+@app.post("/api/whatsapp/inbound")
+async def whatsapp_inbound(request: Request):
+    """A customer's WhatsApp reply. YES/NO (or haan/nahi) answers extra work; anything else is a question."""
+    url, params = twilio_params(request, await request.form())
+    if not whatsapp.signature_ok(url, params, request.headers.get("X-Twilio-Signature")):
+        raise HTTPException(403, "Invalid Twilio signature")
+    sender = whatsapp.digits(params.get("From"))
+    text = (params.get("Body") or "").strip()[:MAX_TEXT]
+    user = next((u for u in auth.USERS.all() if u["role"] == "customer" and u.get("job")
+                 and whatsapp.digits(u.get("phone")) == sender), None) if sender else None
+
+    def answer() -> str:
+        if not user:
+            return "Sorry, we couldn't find a car booked under this number."
+        with LOCK:
+            r = customer_action(engine(), user, "ask", {"text": text})
+            changed()
+            return r.get("reply") or "Thanks!"
+    reply = await run_in_threadpool(answer)
+    from xml.sax.saxutils import escape
+    return Response(f"<?xml version='1.0' encoding='UTF-8'?><Response><Message>{escape(reply)}</Message></Response>",
+                    media_type="application/xml")
+
+
+@app.post("/api/whatsapp/status")
+async def whatsapp_status(request: Request):
+    """Twilio delivery updates (queued, sent, delivered, read, failed) for messages we sent."""
+    url, params = twilio_params(request, await request.form())
+    if not whatsapp.signature_ok(url, params, request.headers.get("X-Twilio-Signature")):
+        raise HTTPException(403, "Invalid Twilio signature")
+    found = WHATSAPP.update_status(params.get("MessageSid", ""), params.get("MessageStatus", ""))
+    if found:
+        publish()
+    return {"ok": found}
+
+
 @app.post("/api/voice")
 async def voice(audio: UploadFile = File(...), lang: Optional[str] = Form(None), _u=Depends(MANAGER)):
     """Manager: spoken message -> Agent 1 intake, like typing it."""
@@ -506,7 +562,8 @@ def health():
     return {"ok": True, "llm": LLM_CLIENT.enabled, "llm_error": LLM_CLIENT.last_error,
             "solver": "starved" if FAULTS.solver_starved else "normal", "repeatable": STATE["engine"].repeatable if STATE["engine"] else repeatable_setting(),
             "push": "off" if FAULTS.network_down() else "on", "env": "production" if production() else "demo",
-            "db": db_kind(STORE.url), "whisper": stt.available()}
+            "db": db_kind(STORE.url), "whisper": stt.available(),
+            "whatsapp": "twilio" if WHATSAPP.live else "simulated"}
 
 
 SOCKET_LOCK_WAIT = 2.0  # seconds; a socket skips a round rather than wait for a long solve

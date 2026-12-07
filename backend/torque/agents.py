@@ -408,7 +408,7 @@ class NoShowAgent:
                              f"sent; standby work ready (used-car preparation).", "decision")
             self.e.communicator.send("customer", j.customer, j.car,
                                      f"Reminder: your {j.car} service is booked for {clock(j.arrival)} today. "
-                                     f"Reply YES to confirm or tap to reschedule.")
+                                     f"Reply YES to confirm or tap to reschedule.", job=j.id, purpose="reminder")
 
     def handle_no_show(self, jid: Optional[str]) -> dict:
         if not jid:
@@ -647,9 +647,15 @@ class CommunicatorAgent:
     def __init__(self, engine):
         self.e = engine
 
-    def send(self, role: str, to: str, about: str, text: str):
-        self.e.messages.append({"t": self.e.now, "time": clock(self.e.now), "role": role, "to": to,
-                                "about": about, "channel": "WhatsApp (simulated)", "text": text})
+    def send(self, role: str, to: str, about: str, text: str, job: Optional[str] = None,
+             tech: Optional[str] = None, purpose: Optional[str] = None):
+        """Every message is shown in the dashboard; the WhatsApp notifier (live server only) may also send it."""
+        message = {"t": self.e.now, "time": clock(self.e.now), "role": role, "to": to,
+                   "about": about, "channel": "WhatsApp (simulated)", "text": text}
+        self.e.messages.append(message)
+        notifier = getattr(self.e, "notifier", None)
+        if notifier and not self.e.sim:
+            notifier.deliver(message, job=job, tech=tech, purpose=purpose)
 
     def polish(self, draft: str, purpose: str) -> str:
         llm = self.e.llm
@@ -675,7 +681,8 @@ class CommunicatorAgent:
                 o = self.e.ops[b[1]]
                 where = self.e.bays[new[b[1]]["bay"]].name if new[b[1]]["bay"] else "road"
                 self.send("technician", t.name, self.e.jobs[o.job_id].car,
-                          f"Next for you: {o.name} on the {self.e.jobs[o.job_id].car}, {where}, at {clock(b[0])}.")
+                          f"Next for you: {o.name} on the {self.e.jobs[o.job_id].car}, {where}, at {clock(b[0])}.",
+                          tech=tid, purpose="next job")
         for d in rip["delayed"]:
             if d["type"] == "internal" or d["minutes"] < 10:
                 continue
@@ -683,19 +690,20 @@ class CommunicatorAgent:
             if not j:
                 continue
             draft = f"Hi {j.customer.split()[0]}, a quick update: your {j.car} will now be ready by {d['new_finish']}. Sorry for the change."
-            self.send("customer", j.customer, j.car, self.polish(draft, "delay update"))
+            self.send("customer", j.customer, j.car, self.polish(draft, "delay update"), job=j.id, purpose="delay")
 
     def car_ready(self, job: Job, on_time: bool):
         if job.customer_type == "internal":
             return
         self.send("customer", job.customer, job.car,
-                  f"Hi {job.customer.split()[0]}, your {job.car} is ready for pickup. Was it ready on time? 👍 / 👎")
+                  f"Hi {job.customer.split()[0]}, your {job.car} is ready for pickup. Was it ready on time? 👍 / 👎",
+                  job=job.id, purpose="ready")
 
     def approval_request(self, job: Job, desc: str, minutes: int, cost: int) -> str:
         draft = (f"Hi {job.customer.split()[0]}, while servicing your {job.car} our technician found: {desc}. "
                  f"Fixing it costs ₹{cost:,} and takes about {minutes} minutes. Reply YES to approve or NO to skip.")
         text = self.polish(draft, "ask approval for extra repair (photo attached)")
-        self.send("customer", job.customer, job.car, text + " [photo]")
+        self.send("customer", job.customer, job.car, text + " [photo]", job=job.id, purpose="approval")
         return text
 
     def quote_text(self, q: dict) -> str:

@@ -306,6 +306,7 @@ export default function App({ user, token, onLogout, embedded = false }) {
                     <div key={i} className="text-[12px] flex gap-2">
                       <span className="text-slate-400 w-16 shrink-0">{x.time}</span>
                       <span className="text-[10.5px] px-1.5 py-0.5 rounded bg-green-50 text-green-700 h-fit shrink-0">{x.role} · {x.to}</span>
+                      <span className={`text-[10.5px] h-fit shrink-0 ${x.channel === "WhatsApp (Twilio)" ? "text-green-700 font-semibold" : "text-slate-400"}`}>{x.channel}{x.status ? ` · ${x.status}` : ""}</span>
                       <span className="text-slate-700">{x.text}</span>
                     </div>
                   ))}

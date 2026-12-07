@@ -177,6 +177,20 @@ class UserDB:
             u.update(tech=username, skills=skills)
         self._insert(u, password)
 
+    def set_phone(self, username: str, phone: str):
+        """Staff and demo accounts have no phone until it's set here (for real WhatsApp messages)."""
+        if not self.get(username):
+            raise ValueError("No such user.")
+        if not re.fullmatch(r"\+?[0-9 ]{10,15}", phone.strip()):
+            raise ValueError("Enter a valid phone number (10 to 15 digits).")
+        with self.engine.begin() as c:
+            c.execute(db.users.update().where(db.users.c.username == username.strip().lower())
+                      .values(phone=phone.strip()))
+
+    def find(self, **match) -> Optional[dict]:
+        """First account whose fields equal `match`, e.g. find(role="customer", job="C1")."""
+        return next((u for u in self.all() if all(u.get(k) == v for k, v in match.items())), None)
+
     def set_password(self, username: str, password: str):
         u = self.get(username)
         if not u:
@@ -206,6 +220,9 @@ def main():
     add.add_argument("--name", required=True)
     add.add_argument("--skills", default="", help=f"mechanics only, comma separated: {','.join(SKILLS)}")
     sub.add_parser("passwd").add_argument("username")
+    ph = sub.add_parser("phone", help="set a phone number for real WhatsApp messages")
+    ph.add_argument("username")
+    ph.add_argument("number")
     a = ap.parse_args()
 
     from .settings import production
@@ -221,6 +238,9 @@ def main():
             skills = [s.strip() for s in a.skills.split(",") if s.strip()]
             accounts.create_staff(a.role, a.username, _ask_password(), a.name, skills)
             print(f"Added {a.role} '{a.username.lower()}'.")
+        elif a.cmd == "phone":
+            accounts.set_phone(a.username, a.number)
+            print(f"Phone set for '{a.username.lower()}'.")
         else:
             accounts.set_password(a.username, _ask_password())
             print(f"Password updated for '{a.username.lower()}'.")

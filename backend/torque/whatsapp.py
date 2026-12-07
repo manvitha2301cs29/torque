@@ -1,0 +1,127 @@
+"""
+Real WhatsApp messages through Twilio (Agent 8b). Off unless every setting below is present:
+
+    TORQUE_WHATSAPP_LIVE=1
+    TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_WHATSAPP_FROM (e.g. whatsapp:+14155238886 for the sandbox)
+    TORQUE_WHATSAPP_ALLOWLIST=+919876543210,+91...   (numbers that joined the sandbox)
+
+Only people with a phone number in the users table and on the allow-list get real messages; everything else
+stays "WhatsApp (simulated)". Sending happens on a background thread so a slow Twilio call never holds up a
+re-plan. Simulated days (benchmark, tuning, validation) never reach this module.
+"""
+from __future__ import annotations
+
+import os
+import queue
+import re
+import threading
+import time
+from typing import Callable, Optional
+
+DELAY_UPDATE_GAP = 600  # seconds: at most one delay update per car per 10 minutes
+
+
+def digits(phone: Optional[str]) -> str:
+    """Comparable form of a phone number: its last 10 digits (Indian numbers with or without +91)."""
+    return re.sub(r"\D", "", phone or "")[-10:]
+
+
+def settings() -> dict:
+    return {"live": os.getenv("TORQUE_WHATSAPP_LIVE", "").strip().lower() in ("1", "true", "yes"),
+            "sid": os.getenv("TWILIO_ACCOUNT_SID", ""), "token": os.getenv("TWILIO_AUTH_TOKEN", ""),
+            "from": os.getenv("TWILIO_WHATSAPP_FROM", ""),
+            "allow": {digits(p) for p in os.getenv("TORQUE_WHATSAPP_ALLOWLIST", "").split(",") if digits(p)}}
+
+
+def missing_settings() -> list[str]:
+    s = settings()
+    need = {"TORQUE_WHATSAPP_LIVE=1": s["live"], "TWILIO_ACCOUNT_SID": s["sid"], "TWILIO_AUTH_TOKEN": s["token"],
+            "TWILIO_WHATSAPP_FROM": s["from"], "TORQUE_WHATSAPP_ALLOWLIST": s["allow"]}
+    return [k for k, ok in need.items() if not ok]
+
+
+class WhatsApp:
+    """Decides which messages really go out and sends them from a background thread."""
+
+    def __init__(self, phone_of: Callable[[str, str], Optional[str]], client=None):
+        """phone_of(kind, key): the phone number of a customer (kind "job", key job id) or mechanic ("tech")."""
+        self.phone_of = phone_of
+        self._client = client
+        self._queue: "queue.Queue[tuple[dict, str]]" = queue.Queue()
+        self._last_delay: dict[tuple, float] = {}
+        self._worker: Optional[threading.Thread] = None
+        self.by_sid: dict[str, dict] = {}
+
+    @property
+    def live(self) -> bool:
+        return not missing_settings()
+
+    def client(self):
+        if self._client is None:
+            from twilio.rest import Client
+            s = settings()
+            self._client = Client(s["sid"], s["token"])
+        return self._client
+
+    def deliver(self, message: dict, job: Optional[str] = None, tech: Optional[str] = None,
+                purpose: Optional[str] = None):
+        """Called by the Communicator for every message. Marks it Twilio and queues it if it may go out."""
+        if not self.live or not (job or tech):
+            return
+        phone = self.phone_of("job", job) if job else self.phone_of("tech", tech)
+        if not phone or digits(phone) not in settings()["allow"]:
+            return
+        if purpose == "delay":
+            key = (digits(phone), job)
+            if time.monotonic() - self._last_delay.get(key, -DELAY_UPDATE_GAP) < DELAY_UPDATE_GAP:
+                message["channel_note"] = "delay update not sent: one per 10 minutes"
+                return
+            self._last_delay[key] = time.monotonic()
+        message.update(channel="WhatsApp (Twilio)", status="queued", phone="…" + digits(phone)[-4:])
+        self._queue.put((message, "+" + re.sub(r"\D", "", phone) if not phone.startswith("+") else phone))
+        if self._worker is None or not self._worker.is_alive():
+            self._worker = threading.Thread(target=self._run, daemon=True)
+            self._worker.start()
+
+    def _run(self):
+        while True:
+            try:
+                message, phone = self._queue.get(timeout=30)
+            except queue.Empty:
+                return
+            self.send_now(message, phone)
+
+    def send_now(self, message: dict, phone: str):
+        s = settings()
+        callback = os.getenv("PUBLIC_URL", "").rstrip("/")
+        try:
+            sent = self.client().messages.create(
+                from_=s["from"], to=f"whatsapp:{phone}", body=message["text"],
+                **({"status_callback": callback + "/api/whatsapp/status"} if callback else {}))
+            message.update(sid=sent.sid, status=getattr(sent, "status", None) or "sent")
+            self.by_sid[sent.sid] = message
+        except Exception as err:  # the message stays visible in the dashboard with the reason
+            message.update(status="failed", error=type(err).__name__)
+
+    def update_status(self, sid: str, status: str) -> bool:
+        m = self.by_sid.get(sid)
+        if m:
+            m["status"] = status
+        return m is not None
+
+    def wait(self, timeout: float = 5.0):
+        """Tests: wait until queued messages were handed to Twilio."""
+        end = time.monotonic() + timeout
+        while not self._queue.empty() and time.monotonic() < end:
+            time.sleep(0.01)
+        if self._worker:
+            self._worker.join(0.05)
+
+
+def signature_ok(url: str, params: dict, signature: Optional[str]) -> bool:
+    """Twilio signs every webhook with the auth token; anything unsigned or wrongly signed is refused."""
+    token = settings()["token"]
+    if not token or not signature:
+        return False
+    from twilio.request_validator import RequestValidator
+    return RequestValidator(token).validate(url, params, signature)
