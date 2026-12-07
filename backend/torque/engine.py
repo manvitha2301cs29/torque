@@ -71,6 +71,7 @@ class Engine:
         self.solve_times: list[float] = []
         self.weights = dict(opt.TYPE_WEIGHT)
         self.stability = 1.0
+        self.efficiency = dict(opt.EFFICIENCY)
         self.true_speed: dict[tuple, float] = {}  # simulation only: real speeds the agents must learn
         self.feedback = {k: [] for k in ("durations", "ratings", "overrides", "noshows", "parts_eta",
                                          "walkins", "intake_fixes")}
@@ -88,6 +89,8 @@ class Engine:
                 self.weights = dict(config["weights"])
             if config.get("stability"):
                 self.stability = config["stability"]
+            if config.get("efficiency"):
+                self.efficiency = dict(config["efficiency"])
 
         from .agents import (CommunicatorAgent, FeedbackRouterAgent, IntakeAgent, NoShowAgent,
                              PartsAgent, TechnicianAgent, TriageAgent)
@@ -229,6 +232,7 @@ class Engine:
                            time_limit=time_limit or self.time_limit,
                            mode="flat" if self.policy == "flat" else "lexi",
                            weights=self.weights, stability=self.stability, repeatable=self.repeatable,
+                           efficiency=self.efficiency,
                            starved=self.starved,
                            buffer_window=self.triage.buffer_window() if hasattr(self, "triage") else None)
 

@@ -716,7 +716,7 @@ class FeedbackRouterAgent:
     def __init__(self, engine):
         self.e = engine
 
-    def run(self, validate_days: int = 2) -> dict:
+    def run(self, validate_days: int = 4) -> dict:
         from .scenario import build_scenario
         from .simulate import run_day
         e = self.e
@@ -754,16 +754,17 @@ class FeedbackRouterAgent:
         rejections = sum(1 for o in e.feedback["overrides"] if o["kind"] == "rejected")
         stability = round(e.stability * (1.25 if rejections >= 1 else 1.0), 2)
 
-        candidate = {"speed": speed_update, "weights": weights, "stability": stability}
-        current = {"speed": {}, "weights": dict(e.weights), "stability": e.stability}
+        candidate = {"speed": speed_update, "weights": weights, "stability": stability, "efficiency": e.efficiency}
+        current = {"speed": {}, "weights": dict(e.weights), "stability": e.stability, "efficiency": e.efficiency}
         has_param_change = bool(speed_update) or weights != e.weights or stability != e.stability
         accepted = False
         score_cur = score_new = None
         if has_param_change:
             e.say("A9", f"Testing proposed updates on {validate_days} simulated days before going live…", "learn")
             def cost(config):
+                # repeatable planning: both settings face identical days, so only the settings differ
                 return sum(run_day(seed=100 + i, policy="torque", config=config, time_limit=0.25,
-                                   extra_techs=added)["day_cost"] for i in range(validate_days))
+                                   extra_techs=added, repeatable=True)["day_cost"] for i in range(validate_days))
 
             score_cur, score_new = cost(current), cost(candidate)
             accepted = score_new <= score_cur

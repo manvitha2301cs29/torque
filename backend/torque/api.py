@@ -38,6 +38,7 @@ from .scenario import build_scenario
 from .settings import MAX_AUDIO_BYTES, MAX_TEXT, cors_origins, production
 from .simulate import make_true_speed
 from .store import Store
+from .tune import load_global_defaults, summary as tuning_summary
 from .users import DEMO_USERS, UsernameTaken, default_path
 
 app = FastAPI(title="Torque — Autonomous Appointment & Dispatch Orchestrator")
@@ -58,8 +59,11 @@ def new_engine(seed: int = 7, realistic: bool = True, repeatable: Optional[bool]
     ts = make_true_speed(random.Random(seed), p) if realistic else None
     STORE.new_run()
     mechanics = [u for u in auth.USERS.all() if u["role"] == "mechanic"]
-    return Engine(llm=LLM_CLIENT, store=STORE, noise=realistic, seed=seed, true_speed=ts, extra_techs=mechanics,
-                  starved=FAULTS.solver_starved, repeatable=repeatable)
+    tuned, message = load_global_defaults()  # network-wide defaults; Agent 9 nudges them locally each evening
+    e = Engine(llm=LLM_CLIENT, store=STORE, noise=realistic, seed=seed, true_speed=ts, extra_techs=mechanics,
+               starved=FAULTS.solver_starved, repeatable=repeatable, config=tuned)
+    e.say("A9", message, "info")
+    return e
 
 
 def engine() -> Engine:
@@ -439,7 +443,7 @@ def end_of_day(_u=Depends(MANAGER)):
         e = engine()
         if e.now < 540:
             e.advance(540 - e.now)
-        r = e.feedback_router.run(validate_days=2)
+        r = e.feedback_router.run(validate_days=4)
         STORE.save_feedback("end_of_day", r)
         return jsonable(changed(r))
 
@@ -452,6 +456,12 @@ def benchmark(_u=Depends(MANAGER)):
     r = json.loads(p.read_text())
     r.pop("rows", None)
     return r
+
+
+@app.get("/api/tuning")
+def tuning(_u=Depends(MANAGER)):
+    """Optuna tuning summary: training and held-out day cost, and whether the weights are in use."""
+    return tuning_summary()
 
 
 @app.post("/api/voice")

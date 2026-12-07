@@ -96,6 +96,7 @@ export default function App({ user, token, onLogout, embedded = false }) {
   const [playing, setPlaying] = useState(false);
   const [tab, setTab] = useState("cars");
   const [bench, setBench] = useState(null);
+  const [tuning, setTuning] = useState(null);
   const [eod, setEod] = useState(null);
   const [whyText, setWhyText] = useState(null);
   const [listening, setListening] = useState(false);
@@ -116,7 +117,7 @@ export default function App({ user, token, onLogout, embedded = false }) {
     finally { busyRef.current = false; setBusy(false); }
   };
 
-  useEffect(() => { run(api.state); api.benchmark().then(setBench).catch(() => {}); }, []);
+  useEffect(() => { run(api.state); api.benchmark().then(setBench).catch(() => {}); api.tuning().then(setTuning).catch(() => {}); }, []);
 
   // live updates over WebSocket (signed with the manager's token)
   useEffect(() => openLive(token, (d) => { if (!busyRef.current && d.blocks) setSnap(d); }), [token]);
@@ -334,6 +335,7 @@ export default function App({ user, token, onLogout, embedded = false }) {
                   </div>
                 ) : <div className="text-slate-400 text-[12px]">Run “End of day · Agent 9” to see what the system learns from today.</div>
               )}
+              {tab === "learning" && <TuningSummary t={tuning} />}
             </div>
           </Card>
         </div>
@@ -509,6 +511,28 @@ function SelectedOp({ sel, snap, run, whyText, setWhyText }) {
         </>
       ) : <div className="text-[11.5px] text-slate-400 mt-1">Started or finished work can't be moved.</div>}
     </Card>
+  );
+}
+
+// Global learning: weights tuned with Optuna on simulated days, checked on held-out days
+function TuningSummary({ t }) {
+  if (!t) return null;
+  const rs = (v) => `₹${Math.round(v).toLocaleString("en-IN")}`;
+  return (
+    <div className="text-[12px] mt-3 pt-2 border-t border-slate-100">
+      <div className="font-semibold text-slate-700">Network-wide weights (Optuna)</div>
+      <div className={t.loaded ? "text-teal-700" : "text-slate-500"}>{t.message}</div>
+      {t.available && (
+        <table className="mt-1">
+          <thead className="text-slate-500 text-left"><tr><th className="pr-4">Simulated days</th><th className="pr-4">Tuned</th><th>Defaults</th></tr></thead>
+          <tbody>
+            <tr><td className="pr-4">Training ({t.train_days} days)</td><td className="pr-4">{rs(t.train.tuned)}</td><td>{rs(t.train.default)}</td></tr>
+            <tr><td className="pr-4">Held out ({t.held_out_days} days)</td><td className="pr-4 font-semibold">{rs(t.held_out.tuned)}</td><td>{rs(t.held_out.default)}</td></tr>
+          </tbody>
+        </table>
+      )}
+      {t.available && <div className="text-slate-400 mt-1">Mean day cost · {t.trials} trials ({t.pruned} stopped early) · {t.sampler} · simulated, not measured</div>}
+    </div>
   );
 }
 

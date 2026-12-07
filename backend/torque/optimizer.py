@@ -29,6 +29,8 @@ from typing import Optional
 from ortools.sat.python import cp_model
 
 TYPE_WEIGHT = {"waiter": 3, "dropoff": 1, "fleet": 2, "internal": 0}
+# efficiency level: weight on finishing early (keeps bays and technicians busy) and on an even workload
+EFFICIENCY = {"finish": 1, "balance": 2}
 LATE_TIERS = [(10, 10), (20, 30), (None, 80)]  # first 10 min: 10/min, next 20: 30/min, beyond: 80/min
 
 # Repeatable mode only: solver work allowed per level, in CP-SAT deterministic units, for a 0.35 s time_limit.
@@ -93,6 +95,7 @@ class Problem:
     mode: str = "lexi"          # "lexi" = 3-level priorities; "flat" = old flat scoring (for comparison)
     weights: dict = field(default_factory=lambda: dict(TYPE_WEIGHT))  # customer weights (tuned by Agent 9)
     stability: float = 1.0      # multiplier on change costs (tuned by Agent 9)
+    efficiency: dict = field(default_factory=lambda: dict(EFFICIENCY))  # tuned by Optuna (tune.py)
     buffer_window: Optional[tuple] = None  # elastic buffer: hours with high walk-in risk (start, end)
     # True: same inputs give the same plan (one search). False: parallel searches, results vary a little.
     repeatable: bool = False
@@ -360,7 +363,7 @@ def _solve(P: Problem, use_freeze: bool, hint: Optional[dict] = None) -> dict:
     loads = {}
     for oid, v in V.items():
         op = v["op"]
-        l3_terms.append(v["e"])  # finish early, keep bays busy
+        l3_terms.append(int(P.efficiency.get("finish", 1)) * v["e"])  # finish early, keep bays busy
         if op.pausable and P.buffer_window and P.now < P.buffer_window[1]:
             # elastic buffer: keep pausable filler work running during the high walk-in hours
             dist = m.NewIntVar(0, BIG, f"bw_{oid}")
@@ -394,7 +397,7 @@ def _solve(P: Problem, use_freeze: bool, hint: Optional[dict] = None) -> dict:
         mn = m.NewIntVar(0, 10 * BIG, "load_min")
         m.AddMaxEquality(mx, worker_loads)
         m.AddMinEquality(mn, worker_loads)
-        l3_terms.append(2 * (mx - mn))
+        l3_terms.append(int(P.efficiency.get("balance", 2)) * (mx - mn))
 
     solver = cp_model.CpSolver()
     if P.repeatable:

@@ -94,6 +94,7 @@ export const api = {
   rate: (job, rating) => call("/api/rate", { job, rating }),
   endOfDay: () => call("/api/end_of_day"),
   benchmark: () => call("/api/benchmark", null, "GET"),
+  tuning: () => call("/api/tuning", null, "GET"),
   faults: (change) => call("/api/faults", change),
   autopilot: (action) => call("/api/demo/autopilot", { action }),
 };
