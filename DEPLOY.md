@@ -1,78 +1,94 @@
-# Put Torque online (Render)
+# Deploying Torque
 
-One web service serves both the API and the screens, built from the `Dockerfile`.
+One container serves the API, the live connection (`/ws`) and the screens. It runs **exactly one worker**:
+the workshop day lives in that process's memory. Accounts and logs go to PostgreSQL (or a SQLite file).
 
-## Before you start
+## 1. On your computer with Docker Compose (app + PostgreSQL)
 
-- **Anyone with the link can sign in as manager.** The sign-in page has one-click demo accounts (password `torque123`). A visitor can reset the day, run the autopilot, switch faults on and use your Claude credits. Share the link only with people you trust, set a spending limit on the API key, and suspend the service after the event.
-- **Never commit `backend/.env`.** Keys are typed into Render's dashboard.
+```bash
+docker compose up --build            # http://localhost:8000
+```
 
-## Steps
+- `backend/.env` is read if it exists (Claude key and other settings). The database URL comes from `docker-compose.yml`.
+- `http://localhost:8000/api/health` should show `"db": "postgresql"`.
+- Data stays in the `pgdata` volume. `docker compose down -v` deletes it.
+- Server-side voice: `WITH_VOICE=1 docker compose up --build` (a larger image; the model downloads on first use).
+- Without Docker: `run_windows.bat` or `./run.sh` (SQLite, nothing else to install).
 
-1. Push the branch you want to deploy to GitHub. It must contain `render.yaml`.
-2. Create an account at [render.com](https://render.com) and sign in with GitHub. Allow Render to see the `torque` repository (it can be private).
-3. In the dashboard choose **New → Blueprint**, pick the repository, then pick your branch.
-4. Render reads `render.yaml` and asks for these values:
+## 2. On Render (Blueprint: web service + managed PostgreSQL)
 
-   | Variable | What to enter |
+1. Push the branch to GitHub. It must contain `render.yaml`.
+2. On [render.com](https://render.com), choose **New → Blueprint**, then pick the repository and branch.
+3. Fill in the values Render asks for:
+
+   | Variable | Value |
    |---|---|
-   | `ANTHROPIC_API_KEY` | Your Claude key. Without one the app still runs on built-in rules. |
-   | `TORQUE_STAFF_PASSWORD` | A password of at least 8 characters for the staff accounts `neha`, `farhan`, `amit`, `imran` and `sanjay`. The free plan has no shell, so this is the way to set it. |
+   | `TORQUE_STAFF_PASSWORD` | 8+ characters. **This is how you sign in**: managers `neha`, `farhan`; mechanics `amit`, `imran`, `sanjay` |
+   | `ANTHROPIC_API_KEY` | Your Claude key (optional: without it, built-in rules are used) |
+   | `PUBLIC_URL` | `https://<your-app>.onrender.com` (after the first deploy you know the name) |
+   | `TORQUE_CORS_ORIGINS` | The same address as `PUBLIC_URL` |
 
-5. Click **Apply** and wait for the build.
-6. Open the service's `https://….onrender.com` address and sign in.
-7. Check `https://….onrender.com/api/health`. It should show `"ok": true` and `"repeatable": true`.
+4. **Apply** and wait. Then open `https://<your-app>.onrender.com/api/health`: it should show `"db": "postgresql"` and `"env": "production"`.
 
-After pushing new changes, use **Manual Deploy → Deploy latest commit**. Automatic deploys are off on purpose.
+The blueprint sets `TORQUE_ENV=production`. That means there are **no public demo accounts**, `TORQUE_SECRET` is generated, and API calls are only allowed from your own site. HTTPS and the live connection (`wss://`) work through Render's proxy.
+
+Deploys are manual (`autoDeployTrigger: off`) so a teammate's push can't restart the app during a demo. Use **Manual Deploy → Deploy latest commit**.
+
+**Free plan limits:**
+- The service sleeps after 15 minutes without traffic, and waking takes about a minute.
+- It has 0.1 CPU. In our tests that made re-plans take 1–7 s and End of day over a minute.
+- Render's free databases are time-limited, so check the dashboard for the expiry date.
+
+Use a paid instance for judging, or present from a laptop.
+
+### More managers or mechanics in production
+
+On a paid plan (which has a shell), or from your computer with the production `DATABASE_URL`:
+
+```bash
+cd backend
+python -m torque.users add --role manager --username asha --name Asha
+python -m torque.users add --role mechanic --username vijay --name Vijay --skills general,brakes
+python -m torque.users passwd neha
+python -m torque.users phone ravi +919876543210      # for real WhatsApp messages
+```
+
+To copy an existing SQLite database: `python -m torque.migrate_sqlite_to_pg --from backend/torque_demo.db --to <DATABASE_URL>`.
+
+## 3. WhatsApp through Twilio (optional)
+
+1. In Twilio, open **Messaging → Try it out → WhatsApp sandbox**. Each test phone sends `join <your-code>` to the sandbox number.
+2. Set the webhook **When a message comes in** to `https://<your-app>/api/whatsapp/inbound` (method POST).
+3. Add these variables (Render dashboard or `backend/.env`):
+
+   ```
+   TORQUE_WHATSAPP_LIVE=1
+   TWILIO_ACCOUNT_SID=...
+   TWILIO_AUTH_TOKEN=...
+   TWILIO_WHATSAPP_FROM=whatsapp:+14155238886
+   TORQUE_WHATSAPP_ALLOWLIST=+919876543210,+91...
+   PUBLIC_URL=https://<your-app>.onrender.com
+   ```
+
+4. Give each person a phone number: `python -m torque.users phone <username> <number>`.
+
+How it behaves:
+- Only numbers on the allow-list get real messages; everyone else still sees them in the dashboard as *WhatsApp (simulated)*.
+- Webhooks without a valid Twilio signature are refused.
+- Customers can reply YES/NO (or haan/nahi) to approve extra work, or ask a question.
 
 ## Environment variables
 
-| Variable | Set by | Purpose |
+| Variable | Default | Purpose |
 |---|---|---|
-| `TORQUE_REPEATABLE` | `render.yaml` (`1`) | Keep it on. Without a full CPU the default solver returned poor plans in our tests. |
-| `TORQUE_SECRET` | Render generates it | Keeps sign-ins valid across restarts |
-| `ANTHROPIC_API_KEY` | You | Claude for messy messages and replies |
-| `TORQUE_STAFF_PASSWORD` | You | First password for the staff accounts |
-| `TORQUE_MODEL` | Optional | Choose the Claude model |
-| `PORT` | Render | The app listens on it automatically |
-
-`PUBLIC_URL` and the Twilio variables are **not used yet**: QR joining and WhatsApp messages haven't been built.
-
-## Speed: free plan or paid
-
-We ran the Docker image on a laptop with Docker's CPU and memory limits (512 MB). This imitates Render's sizes; it is not a measurement on Render.
-
-| | 0.1 CPU (free) | 0.5 CPU |
-|---|---:|---:|
-| App ready after start | about 20–23 s | about 5 s |
-| First screen (builds the morning plan) | 13–16 s | 2 s |
-| One event, until the new plan shows | 2–7 s | 0.3–1.2 s |
-| Solver time per re-plan | 0.9–2.6 s | 0.2–0.4 s |
-| **End of day** (screens wait) | **about 78 s** | about 12 s |
-| Memory used | about 190 MB | about 190 MB |
-
-- The "re-plans in under 0.4 s" claim **does not hold on the free plan**. Present from a laptop, or use a plan with at least 0.5 CPU for the event.
-- The default solver (without `TORQUE_REPEATABLE`) fell back to the simple rule 5 times at 0.1 CPU, and at 0.5 CPU planned only 8 of 30 operations in the morning.
-
-## Free plan notes
-
-- It **sleeps after 15 minutes without incoming traffic** and takes about a minute to wake. Open the site at least 3 minutes before judging, and reload it every few minutes while waiting.
-- **Data resets** whenever the service restarts, redeploys or sleeps: customer sign-ups, passwords changed later, and logs are lost. That is fine for a demo.
-- It runs as a single instance. Keep it that way: the workshop state lives in memory.
-
-## Run the same container on your computer
-
-```bash
-docker build -t torque .
-docker run -p 8000:8000 --env-file backend/.env torque
-```
-
-## If something goes wrong
-
-| Problem | Check |
-|---|---|
-| Build fails | The build log; run `docker build -t torque .` locally |
-| Health check fails | The service log for a Python error |
-| "Offline — reconnecting…" stays on | The service may be waking or restarting; reload after a minute |
-| Header says "Claude: off" | `ANTHROPIC_API_KEY` is missing or wrong |
-| Staff can't sign in | `TORQUE_STAFF_PASSWORD` must be set and 8+ characters, then redeploy |
+| `TORQUE_ENV` | `demo` | `production`: no demo accounts, secret required, limited CORS |
+| `TORQUE_SECRET` | random per start | Keeps sign-ins valid across restarts (required in production) |
+| `DATABASE_URL` | SQLite file | `postgresql+psycopg://user:pass@host:5432/torque` |
+| `TORQUE_REPEATABLE` | off | Same inputs give the same plan; recommended on small servers and on stage |
+| `ANTHROPIC_API_KEY` | none | Claude for messy messages and replies |
+| `TORQUE_STAFF_PASSWORD` | none | First password for the staff accounts |
+| `TORQUE_CORS_ORIGINS` | none | Allowed websites in production (comma-separated) |
+| `TORQUE_NOSHOW_MODEL` | `xgboost` | `logreg` to use logistic regression |
+| `TORQUE_TUNED_WEIGHTS` | `backend/tuned_weights.json` | Optuna-tuned weights (used only if they won on held-out days) |
+| `WHISPER_MODEL` | `base` | With `WITH_VOICE=1` images |
+| `PORT` | `8000` | Set by the hosting platform |

@@ -1,6 +1,8 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
-import Gantt from "./Gantt.jsx";
+import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
 import ChangeList from "./ChangeList.jsx";
+
+// vis-timeline is large: load it after the first screen so the main bundle stays small
+const Gantt = lazy(() => import("./Gantt.jsx"));
 import FaultPanel from "./FaultPanel.jsx";
 import OfflineBanner from "./OfflineBanner.jsx";
 import { AutopilotControls, CaptionBanner } from "./Autopilot.jsx";
@@ -257,8 +259,8 @@ export default function App({ user, token, onLogout, embedded = false }) {
               </div>
             </div>
           }>
-            <div className="h-[330px]"><Gantt snap={snap} view={view} selected={selected} changes={showChanges || flash ? snap.changes.items : null}
-              onSelect={(id) => { setSelected(id); setWhyText(null); }} /></div>
+            <div className="h-[330px]"><Suspense fallback={<div className="h-full grid place-items-center text-slate-400 text-[12px]">Loading the plan…</div>}><Gantt snap={snap} view={view} selected={selected} changes={showChanges || flash ? snap.changes.items : null}
+              onSelect={(id) => { setSelected(id); setWhyText(null); }} /></Suspense></div>
             {snap.unplanned?.length > 0 && <div className="text-[11.5px] text-cred mt-1">Not planned today: {snap.unplanned.join(", ")}</div>}
           </Card>
 
