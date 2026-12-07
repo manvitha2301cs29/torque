@@ -72,7 +72,7 @@ INTAKE_SCHEMA = {
     "required": ["type", "confidence"],
 }
 
-HOURS_WORDS = {"aadha ghanta": 30, "half an hour": 30, "half hour": 30, "ek ghanta": 60, "an hour": 60,
+HOURS_WORDS = {"aadhe ghante": 30, "ek ghante": 60, "aadha ghanta": 30, "half an hour": 30, "half hour": 30, "ek ghanta": 60, "an hour": 60,
                "one hour": 60, "dedh ghanta": 90, "do ghante": 120}
 PART_WORDS = {"pump": "water pump", "gasket": "gasket", "pad": "brake pads", "brake pad": "brake pads",
               "battery": "battery", "filter": "oil filter"}
@@ -164,8 +164,10 @@ class IntakeAgent:
             return Event(type="extra_work", customer=customer, description=text[:60], minutes=minutes or 45, cost=cost)
         if not customer and any(w in s for w in ARRIVAL_WORDS):
             return Event(type="walk_in", description=text, urgent=urgent)
-        # "back" first: "aa gayi" (came back) also contains "gayi" (went)
-        if tech and any(w in s for w in BACK_WORDS):
+        # "back" first: "aa gayi" (came back) also contains "gayi" (went). But "back in 30 minutes" / "wapas
+        # aaunga" says when someone will return, so it belongs to a message about leaving.
+        returning_later = re.search(r"\bback (in|by|at|after|around)\b|wapas aa(unga|ungi|yega|yegi|ega|egi)", s)
+        if tech and any(w in s for w in BACK_WORDS) and not (returning_later and any(w in s for w in AWAY_WORDS)):
             return Event(type="tech_back", tech=tech)
         if tech and any(w in s for w in AWAY_WORDS):
             reason = ("road test" if "road test" in s else "parts run" if "part" in s else

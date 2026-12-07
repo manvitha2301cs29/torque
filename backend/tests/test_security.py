@@ -48,6 +48,9 @@ def test_real_site_files_still_load():
     ("Rahul aaj chutti pe hai", "tech_away", 30),
     ("Deepa aa gayi", "tech_back", None),
     ("Deepa wapas aayi", "tech_back", None),
+    ("Arun is going for a road test, back in 30 minutes.", "tech_away", 30),
+    ("Arun road test pe ja raha hai, ek ghante mein wapas aayega", "tech_away", 60),
+    ("Arun is back", "tech_back", None),
 ])
 def test_hinglish_absence_without_claude(text, kind, minutes):
     ev = Engine().intake.rules(text)

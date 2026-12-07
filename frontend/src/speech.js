@@ -10,7 +10,9 @@ export function useSpeech(lang, onText, { upload, onError } = {}) {
   const recorder = useRef(null);
 
   const start = () => {
-    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    // ?voice=whisper in the address forces the server's Whisper (to show it in Chrome or Edge)
+    const forceServer = upload && new URLSearchParams(location.search).get("voice") === "whisper";
+    const SR = !forceServer && (window.SpeechRecognition || window.webkitSpeechRecognition);
     if (SR) {
       const r = new SR();
       r.lang = lang === "hi" ? "hi-IN" : "en-IN";

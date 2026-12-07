@@ -31,7 +31,8 @@ def available() -> bool:
 
 def _load_model():
     from faster_whisper import WhisperModel
-    return WhisperModel(os.getenv("WHISPER_MODEL", "base"), compute_type="int8")
+    # CPU unless asked: a GPU without the CUDA libraries makes every transcription fail
+    return WhisperModel(os.getenv("WHISPER_MODEL", "base"), device=os.getenv("WHISPER_DEVICE", "cpu"), compute_type="int8")
 
 
 def model():

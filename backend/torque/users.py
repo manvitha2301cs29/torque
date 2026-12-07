@@ -92,6 +92,15 @@ class UserDB:
         self.url = db.to_url(location)
         self.engine = db.engine_for(self.url)
         self._seed(demo_password, staff_password)
+        self._seed_phones()
+
+    def _seed_phones(self):
+        """TORQUE_DEMO_PHONES="ravi=+919876543210,arun=+91..." gives accounts a phone at every start
+        (for real WhatsApp messages on hosts without a shell, where the users CLI can't be run)."""
+        for pair in os.getenv("TORQUE_DEMO_PHONES", "").split(","):
+            name, _, phone = pair.partition("=")
+            if name.strip() and phone.strip() and self.get(name):
+                self.set_phone(name, phone)
 
     def _seed(self, demo_password: str, staff_password: Optional[str]):
         for u in DEMO_USERS:

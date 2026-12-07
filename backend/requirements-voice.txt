@@ -1,3 +1,5 @@
-# Server-side speech-to-text (heavy: downloads a model on first use)
+# Server-side speech-to-text (Docker images include it by default)
 -r requirements.txt
 faster-whisper>=1.0
+# faster-whisper passes an option that PyAV 16+ removed
+av<16

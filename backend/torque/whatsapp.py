@@ -3,7 +3,8 @@ Real WhatsApp messages through Twilio (Agent 8b). Off unless every setting below
 
     TORQUE_WHATSAPP_LIVE=1
     TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_WHATSAPP_FROM (e.g. whatsapp:+14155238886 for the sandbox)
-    TORQUE_WHATSAPP_ALLOWLIST=+919876543210,+91...   (numbers that joined the sandbox)
+    TORQUE_WHATSAPP_ALLOWLIST=+919876543210,+91...   (numbers that joined the sandbox; defaults to the
+                                                      numbers in TORQUE_DEMO_PHONES="ravi=+91...,arun=+91...")
 
 Only people with a phone number in the users table and on the allow-list get real messages; everything else
 stays "WhatsApp (simulated)". Sending happens on a background thread so a slow Twilio call never holds up a
@@ -30,13 +31,21 @@ def settings() -> dict:
     return {"live": os.getenv("TORQUE_WHATSAPP_LIVE", "").strip().lower() in ("1", "true", "yes"),
             "sid": os.getenv("TWILIO_ACCOUNT_SID", ""), "token": os.getenv("TWILIO_AUTH_TOKEN", ""),
             "from": os.getenv("TWILIO_WHATSAPP_FROM", ""),
-            "allow": {digits(p) for p in os.getenv("TORQUE_WHATSAPP_ALLOWLIST", "").split(",") if digits(p)}}
+            "allow": {digits(p) for p in allow_list() if digits(p)}}
+
+
+def allow_list() -> list[str]:
+    """TORQUE_WHATSAPP_ALLOWLIST, or else the numbers given in TORQUE_DEMO_PHONES."""
+    listed = os.getenv("TORQUE_WHATSAPP_ALLOWLIST", "")
+    if listed.strip():
+        return listed.split(",")
+    return [pair.partition("=")[2] for pair in os.getenv("TORQUE_DEMO_PHONES", "").split(",")]
 
 
 def missing_settings() -> list[str]:
     s = settings()
     need = {"TORQUE_WHATSAPP_LIVE=1": s["live"], "TWILIO_ACCOUNT_SID": s["sid"], "TWILIO_AUTH_TOKEN": s["token"],
-            "TWILIO_WHATSAPP_FROM": s["from"], "TORQUE_WHATSAPP_ALLOWLIST": s["allow"]}
+            "TWILIO_WHATSAPP_FROM": s["from"], "TORQUE_WHATSAPP_ALLOWLIST or TORQUE_DEMO_PHONES": s["allow"]}
     return [k for k, ok in need.items() if not ok]
 
 
