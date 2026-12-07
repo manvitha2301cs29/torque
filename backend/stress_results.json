@@ -6,53 +6,73 @@
     "ops": 31,
     "techs": 5,
     "bays": 5,
-    "first_plan_s_median": 0.17,
-    "replan_s_median": 0.135,
-    "replan_s_p95": 0.205,
+    "first_plan_s_median": 0.19,
+    "replan_s_median": 0.182,
+    "replan_s_p95": 0.37,
     "all_planned_today": 5,
     "runs": 5,
     "fallback_plans": 0,
     "lateness_cost": 0,
-    "edd_lateness_cost": 0
+    "edd_lateness_cost": 0,
+    "cars_unfinished": 0,
+    "edd_cars_unfinished": 0,
+    "profit": 49500,
+    "edd_profit": 49500,
+    "rule_plan_kept": 0
    },
    "20": {
     "ops": 76,
     "techs": 15,
     "bays": 15,
-    "first_plan_s_median": 0.43,
-    "replan_s_median": 1.477,
-    "replan_s_p95": 2.775,
+    "first_plan_s_median": 0.45,
+    "replan_s_median": 1.142,
+    "replan_s_p95": 3.159,
     "all_planned_today": 4,
     "runs": 5,
     "fallback_plans": 0,
     "lateness_cost": 744,
-    "edd_lateness_cost": 892
+    "edd_lateness_cost": 892,
+    "cars_unfinished": 0,
+    "edd_cars_unfinished": 0,
+    "profit": 121256,
+    "edd_profit": 122008,
+    "rule_plan_kept": 0
    },
    "40": {
     "ops": 148,
     "techs": 25,
     "bays": 25,
     "first_plan_s_median": 0.9,
-    "replan_s_median": 3.883,
-    "replan_s_p95": 5.142,
+    "replan_s_median": 3.929,
+    "replan_s_p95": 5.515,
     "all_planned_today": 5,
     "runs": 5,
     "fallback_plans": 0,
     "lateness_cost": 9932,
-    "edd_lateness_cost": 9458
+    "edd_lateness_cost": 9458,
+    "cars_unfinished": 0,
+    "edd_cars_unfinished": 0.4,
+    "profit": 237268,
+    "edd_profit": 232942,
+    "rule_plan_kept": 0
    },
    "80": {
     "ops": 299,
     "techs": 50,
     "bays": 50,
-    "first_plan_s_median": 3.68,
-    "replan_s_median": 4.197,
-    "replan_s_p95": 6.827,
-    "all_planned_today": 3,
+    "first_plan_s_median": 3.69,
+    "replan_s_median": 4.498,
+    "replan_s_p95": 7.035,
+    "all_planned_today": 4,
     "runs": 5,
     "fallback_plans": 0,
-    "lateness_cost": 32296,
-    "edd_lateness_cost": 25186
+    "lateness_cost": 25186,
+    "edd_lateness_cost": 25186,
+    "cars_unfinished": 0.2,
+    "edd_cars_unfinished": 0.2,
+    "profit": 486814,
+    "edd_profit": 486814,
+    "rule_plan_kept": 2
    }
   },
   "rows": [
@@ -62,15 +82,20 @@
     "techs": 5,
     "bays": 5,
     "seed": 1,
-    "first_plan_s": 0.17,
+    "first_plan_s": 0.19,
     "first_status": "all today",
     "replan_s": [
-     0.127,
-     0.158
+     0.193,
+     0.22
     ],
     "fallbacks": 0,
     "plan_cost": 0,
-    "edd_cost": 0
+    "edd_cost": 0,
+    "plan_sent_home": 0,
+    "edd_sent_home": 0,
+    "plan_profit": 49500,
+    "edd_profit": 49500,
+    "kept_rule_plan": false
    },
    {
     "cars": 8,
@@ -78,15 +103,20 @@
     "techs": 5,
     "bays": 5,
     "seed": 2,
-    "first_plan_s": 0.17,
+    "first_plan_s": 0.19,
     "first_status": "all today",
     "replan_s": [
-     0.122,
-     0.166
+     0.147,
+     0.37
     ],
     "fallbacks": 0,
     "plan_cost": 0,
-    "edd_cost": 0
+    "edd_cost": 0,
+    "plan_sent_home": 0,
+    "edd_sent_home": 0,
+    "plan_profit": 49500,
+    "edd_profit": 49500,
+    "kept_rule_plan": false
    },
    {
     "cars": 8,
@@ -94,15 +124,20 @@
     "techs": 5,
     "bays": 5,
     "seed": 3,
-    "first_plan_s": 0.16,
+    "first_plan_s": 0.18,
     "first_status": "all today",
     "replan_s": [
-     0.124,
-     0.143
+     0.111,
+     0.172
     ],
     "fallbacks": 0,
     "plan_cost": 0,
-    "edd_cost": 0
+    "edd_cost": 0,
+    "plan_sent_home": 0,
+    "edd_sent_home": 0,
+    "plan_profit": 49500,
+    "edd_profit": 49500,
+    "kept_rule_plan": false
    },
    {
     "cars": 8,
@@ -113,12 +148,17 @@
     "first_plan_s": 0.19,
     "first_status": "all today",
     "replan_s": [
-     0.12,
-     0.205
+     0.096,
+     0.201
     ],
     "fallbacks": 0,
     "plan_cost": 0,
-    "edd_cost": 0
+    "edd_cost": 0,
+    "plan_sent_home": 0,
+    "edd_sent_home": 0,
+    "plan_profit": 49500,
+    "edd_profit": 49500,
+    "kept_rule_plan": false
    },
    {
     "cars": 8,
@@ -126,15 +166,20 @@
     "techs": 5,
     "bays": 5,
     "seed": 5,
-    "first_plan_s": 0.17,
+    "first_plan_s": 0.18,
     "first_status": "all today",
     "replan_s": [
-     0.119,
-     0.19
+     0.111,
+     0.225
     ],
     "fallbacks": 0,
     "plan_cost": 0,
-    "edd_cost": 0
+    "edd_cost": 0,
+    "plan_sent_home": 0,
+    "edd_sent_home": 0,
+    "plan_profit": 49500,
+    "edd_profit": 49500,
+    "kept_rule_plan": false
    },
    {
     "cars": 20,
@@ -142,15 +187,20 @@
     "techs": 15,
     "bays": 15,
     "seed": 1,
-    "first_plan_s": 2.6,
+    "first_plan_s": 3.0,
     "first_status": "some tomorrow",
     "replan_s": [
-     2.253,
-     2.775
+     2.278,
+     2.623
     ],
     "fallbacks": 0,
     "plan_cost": 3720,
-    "edd_cost": 4300
+    "edd_cost": 4300,
+    "plan_sent_home": 0,
+    "edd_sent_home": 0,
+    "plan_profit": 118780,
+    "edd_profit": 122700,
+    "kept_rule_plan": false
    },
    {
     "cars": 20,
@@ -158,15 +208,20 @@
     "techs": 15,
     "bays": 15,
     "seed": 2,
-    "first_plan_s": 0.96,
+    "first_plan_s": 1.01,
     "first_status": "all today",
     "replan_s": [
-     1.105,
-     1.948
+     1.201,
+     3.159
     ],
     "fallbacks": 0,
     "plan_cost": 0,
-    "edd_cost": 160
+    "edd_cost": 160,
+    "plan_sent_home": 0,
+    "edd_sent_home": 0,
+    "plan_profit": 127000,
+    "edd_profit": 126840,
+    "kept_rule_plan": false
    },
    {
     "cars": 20,
@@ -174,15 +229,20 @@
     "techs": 15,
     "bays": 15,
     "seed": 3,
-    "first_plan_s": 0.43,
+    "first_plan_s": 0.45,
     "first_status": "all today",
     "replan_s": [
-     0.465,
-     2.146
+     0.479,
+     1.212
     ],
     "fallbacks": 0,
     "plan_cost": 0,
-    "edd_cost": 0
+    "edd_cost": 0,
+    "plan_sent_home": 0,
+    "edd_sent_home": 0,
+    "plan_profit": 108000,
+    "edd_profit": 108000,
+    "kept_rule_plan": false
    },
    {
     "cars": 20,
@@ -190,15 +250,20 @@
     "techs": 15,
     "bays": 15,
     "seed": 4,
-    "first_plan_s": 0.38,
+    "first_plan_s": 0.4,
     "first_status": "all today",
     "replan_s": [
-     0.33,
-     1.833
+     0.324,
+     1.082
     ],
     "fallbacks": 0,
     "plan_cost": 0,
-    "edd_cost": 0
+    "edd_cost": 0,
+    "plan_sent_home": 0,
+    "edd_sent_home": 0,
+    "plan_profit": 129500,
+    "edd_profit": 129500,
+    "kept_rule_plan": false
    },
    {
     "cars": 20,
@@ -206,15 +271,20 @@
     "techs": 15,
     "bays": 15,
     "seed": 5,
-    "first_plan_s": 0.34,
+    "first_plan_s": 0.33,
     "first_status": "all today",
     "replan_s": [
-     0.376,
-     1.12
+     0.441,
+     0.713
     ],
     "fallbacks": 0,
     "plan_cost": 0,
-    "edd_cost": 0
+    "edd_cost": 0,
+    "plan_sent_home": 0,
+    "edd_sent_home": 0,
+    "plan_profit": 123000,
+    "edd_profit": 123000,
+    "kept_rule_plan": false
    },
    {
     "cars": 40,
@@ -222,15 +292,20 @@
     "techs": 25,
     "bays": 25,
     "seed": 1,
-    "first_plan_s": 4.01,
+    "first_plan_s": 3.53,
     "first_status": "all today",
     "replan_s": [
-     3.725,
-     3.693
+     3.581,
+     5.515
     ],
     "fallbacks": 0,
     "plan_cost": 43620,
-    "edd_cost": 24280
+    "edd_cost": 24280,
+    "plan_sent_home": 0,
+    "edd_sent_home": 1,
+    "plan_profit": 211880,
+    "edd_profit": 219220,
+    "kept_rule_plan": false
    },
    {
     "cars": 40,
@@ -238,15 +313,20 @@
     "techs": 25,
     "bays": 25,
     "seed": 2,
-    "first_plan_s": 0.89,
+    "first_plan_s": 0.9,
     "first_status": "all today",
     "replan_s": [
-     4.001,
-     4.021
+     4.04,
+     5.451
     ],
     "fallbacks": 0,
     "plan_cost": 0,
-    "edd_cost": 0
+    "edd_cost": 0,
+    "plan_sent_home": 0,
+    "edd_sent_home": 0,
+    "plan_profit": 240000,
+    "edd_profit": 240000,
+    "kept_rule_plan": false
    },
    {
     "cars": 40,
@@ -254,15 +334,20 @@
     "techs": 25,
     "bays": 25,
     "seed": 3,
-    "first_plan_s": 3.61,
+    "first_plan_s": 3.6,
     "first_status": "all today",
     "replan_s": [
-     3.791,
-     4.012
+     3.754,
+     5.368
     ],
     "fallbacks": 0,
     "plan_cost": 6040,
-    "edd_cost": 23010
+    "edd_cost": 23010,
+    "plan_sent_home": 0,
+    "edd_sent_home": 1,
+    "plan_profit": 250960,
+    "edd_profit": 221990,
+    "kept_rule_plan": false
    },
    {
     "cars": 40,
@@ -270,15 +355,20 @@
     "techs": 25,
     "bays": 25,
     "seed": 4,
-    "first_plan_s": 0.9,
+    "first_plan_s": 0.89,
     "first_status": "all today",
     "replan_s": [
-     3.86,
-     5.142
+     3.746,
+     3.77
     ],
     "fallbacks": 0,
     "plan_cost": 0,
-    "edd_cost": 0
+    "edd_cost": 0,
+    "plan_sent_home": 0,
+    "edd_sent_home": 0,
+    "plan_profit": 240500,
+    "edd_profit": 240500,
+    "kept_rule_plan": false
    },
    {
     "cars": 40,
@@ -286,15 +376,20 @@
     "techs": 25,
     "bays": 25,
     "seed": 5,
-    "first_plan_s": 0.87,
+    "first_plan_s": 0.88,
     "first_status": "all today",
     "replan_s": [
-     3.552,
-     3.907
+     3.817,
+     4.597
     ],
     "fallbacks": 0,
     "plan_cost": 0,
-    "edd_cost": 0
+    "edd_cost": 0,
+    "plan_sent_home": 0,
+    "edd_sent_home": 0,
+    "plan_profit": 243000,
+    "edd_profit": 243000,
+    "kept_rule_plan": false
    },
    {
     "cars": 80,
@@ -305,12 +400,17 @@
     "first_plan_s": 3.69,
     "first_status": "all today",
     "replan_s": [
-     3.883,
-     4.272
+     3.864,
+     6.81
     ],
     "fallbacks": 0,
     "plan_cost": 47620,
-    "edd_cost": 47620
+    "edd_cost": 47620,
+    "plan_sent_home": 0,
+    "edd_sent_home": 0,
+    "plan_profit": 469380,
+    "edd_profit": 469380,
+    "kept_rule_plan": false
    },
    {
     "cars": 80,
@@ -318,15 +418,20 @@
     "techs": 50,
     "bays": 50,
     "seed": 2,
-    "first_plan_s": 3.7,
+    "first_plan_s": 3.68,
     "first_status": "all today",
     "replan_s": [
-     4.094,
-     4.554
+     4.111,
+     6.998
     ],
     "fallbacks": 0,
     "plan_cost": 39100,
-    "edd_cost": 39100
+    "edd_cost": 39100,
+    "plan_sent_home": 0,
+    "edd_sent_home": 0,
+    "plan_profit": 461900,
+    "edd_profit": 461900,
+    "kept_rule_plan": false
    },
    {
     "cars": 80,
@@ -334,15 +439,20 @@
     "techs": 50,
     "bays": 50,
     "seed": 3,
-    "first_plan_s": 3.65,
+    "first_plan_s": 3.7,
     "first_status": "all today",
     "replan_s": [
-     3.836,
-     4.515
+     3.769,
+     6.929
     ],
     "fallbacks": 0,
     "plan_cost": 26760,
-    "edd_cost": 26760
+    "edd_cost": 26760,
+    "plan_sent_home": 0,
+    "edd_sent_home": 0,
+    "plan_profit": 517740,
+    "edd_profit": 517740,
+    "kept_rule_plan": false
    },
    {
     "cars": 80,
@@ -350,15 +460,20 @@
     "techs": 50,
     "bays": 50,
     "seed": 4,
-    "first_plan_s": 3.68,
-    "first_status": "some tomorrow",
+    "first_plan_s": 3.72,
+    "first_status": "all today",
     "replan_s": [
-     3.906,
-     6.827
+     4.197,
+     7.035
     ],
     "fallbacks": 0,
-    "plan_cost": 6000,
-    "edd_cost": 0
+    "plan_cost": 0,
+    "edd_cost": 0,
+    "plan_sent_home": 0,
+    "edd_sent_home": 0,
+    "plan_profit": 487500,
+    "edd_profit": 487500,
+    "kept_rule_plan": true
    },
    {
     "cars": 80,
@@ -369,12 +484,17 @@
     "first_plan_s": 3.64,
     "first_status": "some tomorrow",
     "replan_s": [
-     4.122,
-     4.51
+     3.856,
+     4.8
     ],
     "fallbacks": 0,
-    "plan_cost": 42000,
-    "edd_cost": 12450
+    "plan_cost": 12450,
+    "edd_cost": 12450,
+    "plan_sent_home": 1,
+    "edd_sent_home": 1,
+    "plan_profit": 497550,
+    "edd_profit": 497550,
+    "kept_rule_plan": true
    }
   ]
  },
@@ -384,53 +504,73 @@
     "ops": 31,
     "techs": 5,
     "bays": 5,
-    "first_plan_s_median": 0.3,
-    "replan_s_median": 0.159,
-    "replan_s_p95": 0.333,
+    "first_plan_s_median": 0.29,
+    "replan_s_median": 0.151,
+    "replan_s_p95": 0.248,
     "all_planned_today": 5,
     "runs": 5,
     "fallback_plans": 0,
     "lateness_cost": 0,
-    "edd_lateness_cost": 0
+    "edd_lateness_cost": 0,
+    "cars_unfinished": 0,
+    "edd_cars_unfinished": 0,
+    "profit": 49500,
+    "edd_profit": 49500,
+    "rule_plan_kept": 0
    },
    "20": {
     "ops": 76,
     "techs": 15,
     "bays": 15,
-    "first_plan_s_median": 0.55,
-    "replan_s_median": 1.11,
-    "replan_s_p95": 2.554,
+    "first_plan_s_median": 0.56,
+    "replan_s_median": 0.839,
+    "replan_s_p95": 2.682,
     "all_planned_today": 5,
     "runs": 5,
     "fallback_plans": 0,
     "lateness_cost": 0,
-    "edd_lateness_cost": 892
+    "edd_lateness_cost": 892,
+    "cars_unfinished": 0,
+    "edd_cars_unfinished": 0,
+    "profit": 122900,
+    "edd_profit": 122008,
+    "rule_plan_kept": 0
    },
    "40": {
     "ops": 148,
     "techs": 25,
     "bays": 25,
-    "first_plan_s_median": 3.66,
-    "replan_s_median": 3.976,
-    "replan_s_p95": 5.235,
+    "first_plan_s_median": 3.64,
+    "replan_s_median": 3.856,
+    "replan_s_p95": 5.349,
     "all_planned_today": 4,
     "runs": 5,
     "fallback_plans": 0,
-    "lateness_cost": 5164,
-    "edd_lateness_cost": 9458
+    "lateness_cost": 5214,
+    "edd_lateness_cost": 9458,
+    "cars_unfinished": 0,
+    "edd_cars_unfinished": 0.4,
+    "profit": 241686,
+    "edd_profit": 232942,
+    "rule_plan_kept": 0
    },
    "80": {
     "ops": 299,
     "techs": 50,
     "bays": 50,
-    "first_plan_s_median": 22.42,
-    "replan_s_median": 4.353,
-    "replan_s_p95": 6.84,
-    "all_planned_today": 3,
+    "first_plan_s_median": 21.94,
+    "replan_s_median": 4.479,
+    "replan_s_p95": 7.034,
+    "all_planned_today": 4,
     "runs": 5,
     "fallback_plans": 0,
-    "lateness_cost": 75400,
-    "edd_lateness_cost": 25186
+    "lateness_cost": 25186,
+    "edd_lateness_cost": 25186,
+    "cars_unfinished": 0.2,
+    "edd_cars_unfinished": 0.2,
+    "profit": 486814,
+    "edd_profit": 486814,
+    "rule_plan_kept": 5
    }
   },
   "rows": [
@@ -443,12 +583,17 @@
     "first_plan_s": 0.29,
     "first_status": "all today",
     "replan_s": [
-     0.161,
-     0.333
+     0.16,
+     0.248
     ],
     "fallbacks": 0,
     "plan_cost": 0,
-    "edd_cost": 0
+    "edd_cost": 0,
+    "plan_sent_home": 0,
+    "edd_sent_home": 0,
+    "plan_profit": 49500,
+    "edd_profit": 49500,
+    "kept_rule_plan": false
    },
    {
     "cars": 8,
@@ -456,15 +601,20 @@
     "techs": 5,
     "bays": 5,
     "seed": 2,
-    "first_plan_s": 0.3,
+    "first_plan_s": 0.29,
     "first_status": "all today",
     "replan_s": [
-     0.137,
-     0.243
+     0.128,
+     0.228
     ],
     "fallbacks": 0,
     "plan_cost": 0,
-    "edd_cost": 0
+    "edd_cost": 0,
+    "plan_sent_home": 0,
+    "edd_sent_home": 0,
+    "plan_profit": 49500,
+    "edd_profit": 49500,
+    "kept_rule_plan": false
    },
    {
     "cars": 8,
@@ -472,15 +622,20 @@
     "techs": 5,
     "bays": 5,
     "seed": 3,
-    "first_plan_s": 0.31,
+    "first_plan_s": 0.29,
     "first_status": "all today",
     "replan_s": [
-     0.137,
-     0.175
+     0.131,
+     0.141
     ],
     "fallbacks": 0,
     "plan_cost": 0,
-    "edd_cost": 0
+    "edd_cost": 0,
+    "plan_sent_home": 0,
+    "edd_sent_home": 0,
+    "plan_profit": 49500,
+    "edd_profit": 49500,
+    "kept_rule_plan": false
    },
    {
     "cars": 8,
@@ -488,15 +643,20 @@
     "techs": 5,
     "bays": 5,
     "seed": 4,
-    "first_plan_s": 0.31,
+    "first_plan_s": 0.3,
     "first_status": "all today",
     "replan_s": [
-     0.143,
-     0.189
+     0.145,
+     0.193
     ],
     "fallbacks": 0,
     "plan_cost": 0,
-    "edd_cost": 0
+    "edd_cost": 0,
+    "plan_sent_home": 0,
+    "edd_sent_home": 0,
+    "plan_profit": 49500,
+    "edd_profit": 49500,
+    "kept_rule_plan": false
    },
    {
     "cars": 8,
@@ -507,12 +667,17 @@
     "first_plan_s": 0.3,
     "first_status": "all today",
     "replan_s": [
-     0.101,
-     0.157
+     0.112,
+     0.158
     ],
     "fallbacks": 0,
     "plan_cost": 0,
-    "edd_cost": 0
+    "edd_cost": 0,
+    "plan_sent_home": 0,
+    "edd_sent_home": 0,
+    "plan_profit": 49500,
+    "edd_profit": 49500,
+    "kept_rule_plan": false
    },
    {
     "cars": 20,
@@ -520,15 +685,20 @@
     "techs": 15,
     "bays": 15,
     "seed": 1,
-    "first_plan_s": 3.03,
+    "first_plan_s": 3.02,
     "first_status": "all today",
     "replan_s": [
-     0.488,
-     2.554
+     0.455,
+     2.34
     ],
     "fallbacks": 0,
     "plan_cost": 0,
-    "edd_cost": 4300
+    "edd_cost": 4300,
+    "plan_sent_home": 0,
+    "edd_sent_home": 0,
+    "plan_profit": 127000,
+    "edd_profit": 122700,
+    "kept_rule_plan": false
    },
    {
     "cars": 20,
@@ -536,15 +706,20 @@
     "techs": 15,
     "bays": 15,
     "seed": 2,
-    "first_plan_s": 1.04,
+    "first_plan_s": 1.02,
     "first_status": "all today",
     "replan_s": [
-     1.109,
-     1.909
+     1.071,
+     2.682
     ],
     "fallbacks": 0,
     "plan_cost": 0,
-    "edd_cost": 160
+    "edd_cost": 160,
+    "plan_sent_home": 0,
+    "edd_sent_home": 0,
+    "plan_profit": 127000,
+    "edd_profit": 126840,
+    "kept_rule_plan": false
    },
    {
     "cars": 20,
@@ -552,15 +727,20 @@
     "techs": 15,
     "bays": 15,
     "seed": 3,
-    "first_plan_s": 0.55,
+    "first_plan_s": 0.56,
     "first_status": "all today",
     "replan_s": [
-     0.462,
-     2.148
+     0.449,
+     1.111
     ],
     "fallbacks": 0,
     "plan_cost": 0,
-    "edd_cost": 0
+    "edd_cost": 0,
+    "plan_sent_home": 0,
+    "edd_sent_home": 0,
+    "plan_profit": 108000,
+    "edd_profit": 108000,
+    "kept_rule_plan": false
    },
    {
     "cars": 20,
@@ -568,15 +748,20 @@
     "techs": 15,
     "bays": 15,
     "seed": 4,
-    "first_plan_s": 0.5,
+    "first_plan_s": 0.49,
     "first_status": "all today",
     "replan_s": [
-     0.289,
-     1.739
+     0.283,
+     0.993
     ],
     "fallbacks": 0,
     "plan_cost": 0,
-    "edd_cost": 0
+    "edd_cost": 0,
+    "plan_sent_home": 0,
+    "edd_sent_home": 0,
+    "plan_profit": 129500,
+    "edd_profit": 129500,
+    "kept_rule_plan": false
    },
    {
     "cars": 20,
@@ -587,12 +772,17 @@
     "first_plan_s": 0.43,
     "first_status": "all today",
     "replan_s": [
-     0.372,
-     1.111
+     0.392,
+     0.684
     ],
     "fallbacks": 0,
     "plan_cost": 0,
-    "edd_cost": 0
+    "edd_cost": 0,
+    "plan_sent_home": 0,
+    "edd_sent_home": 0,
+    "plan_profit": 123000,
+    "edd_profit": 123000,
+    "kept_rule_plan": false
    },
    {
     "cars": 40,
@@ -600,15 +790,20 @@
     "techs": 25,
     "bays": 25,
     "seed": 1,
-    "first_plan_s": 19.67,
+    "first_plan_s": 19.76,
     "first_status": "some tomorrow",
     "replan_s": [
-     3.837,
-     4.126
+     3.828,
+     5.349
     ],
     "fallbacks": 0,
-    "plan_cost": 25820,
-    "edd_cost": 24280
+    "plan_cost": 26070,
+    "edd_cost": 24280,
+    "plan_sent_home": 0,
+    "edd_sent_home": 1,
+    "plan_profit": 227930,
+    "edd_profit": 219220,
+    "kept_rule_plan": false
    },
    {
     "cars": 40,
@@ -616,15 +811,20 @@
     "techs": 25,
     "bays": 25,
     "seed": 2,
-    "first_plan_s": 3.66,
+    "first_plan_s": 3.64,
     "first_status": "all today",
     "replan_s": [
-     4.031,
-     5.235
+     3.764,
+     5.155
     ],
     "fallbacks": 0,
     "plan_cost": 0,
-    "edd_cost": 0
+    "edd_cost": 0,
+    "plan_sent_home": 0,
+    "edd_sent_home": 0,
+    "plan_profit": 240000,
+    "edd_profit": 240000,
+    "kept_rule_plan": false
    },
    {
     "cars": 40,
@@ -632,15 +832,20 @@
     "techs": 25,
     "bays": 25,
     "seed": 3,
-    "first_plan_s": 9.05,
+    "first_plan_s": 8.97,
     "first_status": "all today",
     "replan_s": [
-     3.861,
-     4.168
+     3.673,
+     5.319
     ],
     "fallbacks": 0,
     "plan_cost": 0,
-    "edd_cost": 23010
+    "edd_cost": 23010,
+    "plan_sent_home": 0,
+    "edd_sent_home": 1,
+    "plan_profit": 257000,
+    "edd_profit": 221990,
+    "kept_rule_plan": false
    },
    {
     "cars": 40,
@@ -648,15 +853,20 @@
     "techs": 25,
     "bays": 25,
     "seed": 4,
-    "first_plan_s": 1.75,
+    "first_plan_s": 1.76,
     "first_status": "all today",
     "replan_s": [
-     3.841,
-     5.179
+     3.684,
+     3.884
     ],
     "fallbacks": 0,
     "plan_cost": 0,
-    "edd_cost": 0
+    "edd_cost": 0,
+    "plan_sent_home": 0,
+    "edd_sent_home": 0,
+    "plan_profit": 240500,
+    "edd_profit": 240500,
+    "kept_rule_plan": false
    },
    {
     "cars": 40,
@@ -664,15 +874,20 @@
     "techs": 25,
     "bays": 25,
     "seed": 5,
-    "first_plan_s": 1.28,
+    "first_plan_s": 1.29,
     "first_status": "all today",
     "replan_s": [
-     3.538,
-     3.921
+     3.808,
+     4.56
     ],
     "fallbacks": 0,
     "plan_cost": 0,
-    "edd_cost": 0
+    "edd_cost": 0,
+    "plan_sent_home": 0,
+    "edd_sent_home": 0,
+    "plan_profit": 243000,
+    "edd_profit": 243000,
+    "kept_rule_plan": false
    },
    {
     "cars": 80,
@@ -680,15 +895,20 @@
     "techs": 50,
     "bays": 50,
     "seed": 1,
-    "first_plan_s": 21.74,
-    "first_status": "some tomorrow",
+    "first_plan_s": 21.01,
+    "first_status": "all today",
     "replan_s": [
-     3.872,
-     4.369
+     3.846,
+     6.742
     ],
     "fallbacks": 0,
-    "plan_cost": 77060,
-    "edd_cost": 47620
+    "plan_cost": 47620,
+    "edd_cost": 47620,
+    "plan_sent_home": 0,
+    "edd_sent_home": 0,
+    "plan_profit": 469380,
+    "edd_profit": 469380,
+    "kept_rule_plan": true
    },
    {
     "cars": 80,
@@ -696,15 +916,20 @@
     "techs": 50,
     "bays": 50,
     "seed": 2,
-    "first_plan_s": 22.54,
-    "first_status": "some tomorrow",
+    "first_plan_s": 22.13,
+    "first_status": "all today",
     "replan_s": [
-     4.386,
-     4.783
+     3.443,
+     6.986
     ],
     "fallbacks": 0,
-    "plan_cost": 62610,
-    "edd_cost": 39100
+    "plan_cost": 39100,
+    "edd_cost": 39100,
+    "plan_sent_home": 0,
+    "edd_sent_home": 0,
+    "plan_profit": 461900,
+    "edd_profit": 461900,
+    "kept_rule_plan": true
    },
    {
     "cars": 80,
@@ -712,15 +937,20 @@
     "techs": 50,
     "bays": 50,
     "seed": 3,
-    "first_plan_s": 24.75,
+    "first_plan_s": 29.37,
     "first_status": "all today",
     "replan_s": [
-     3.93,
-     4.337
+     3.792,
+     6.908
     ],
     "fallbacks": 0,
-    "plan_cost": 161330,
-    "edd_cost": 26760
+    "plan_cost": 26760,
+    "edd_cost": 26760,
+    "plan_sent_home": 0,
+    "edd_sent_home": 0,
+    "plan_profit": 517740,
+    "edd_profit": 517740,
+    "kept_rule_plan": true
    },
    {
     "cars": 80,
@@ -728,15 +958,20 @@
     "techs": 50,
     "bays": 50,
     "seed": 4,
-    "first_plan_s": 22.42,
+    "first_plan_s": 21.94,
     "first_status": "all today",
     "replan_s": [
-     3.891,
-     6.84
+     4.166,
+     7.034
     ],
     "fallbacks": 0,
-    "plan_cost": 570,
-    "edd_cost": 0
+    "plan_cost": 0,
+    "edd_cost": 0,
+    "plan_sent_home": 0,
+    "edd_sent_home": 0,
+    "plan_profit": 487500,
+    "edd_profit": 487500,
+    "kept_rule_plan": true
    },
    {
     "cars": 80,
@@ -744,15 +979,20 @@
     "techs": 50,
     "bays": 50,
     "seed": 5,
-    "first_plan_s": 21.15,
-    "first_status": "all today",
+    "first_plan_s": 21.25,
+    "first_status": "some tomorrow",
     "replan_s": [
-     3.865,
-     4.61
+     3.831,
+     4.793
     ],
     "fallbacks": 0,
-    "plan_cost": 75430,
-    "edd_cost": 12450
+    "plan_cost": 12450,
+    "edd_cost": 12450,
+    "plan_sent_home": 1,
+    "edd_sent_home": 1,
+    "plan_profit": 497550,
+    "edd_profit": 497550,
+    "kept_rule_plan": true
    }
   ]
  }

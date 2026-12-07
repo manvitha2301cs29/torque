@@ -72,7 +72,7 @@ cd frontend && npm install && npm run dev        # http://localhost:5173 (proxie
 ### Tests, benchmark, demo recording
 ```bash
 cd backend
-PYTHONPATH=. pytest -q                                   # 104 tests
+PYTHONPATH=. pytest -q                                   # 122 tests
 TORQUE_REPEATABLE=1 PYTHONPATH=. python -m torque.simulate --days 90 --out benchmark_results.json
 PYTHONPATH=. python -m torque.tune --trials 30 --days 20     # Optuna, writes tuned_weights.json
 PYTHONPATH=. python -m torque.impact                         # rupees per day / year from the benchmark
@@ -117,6 +117,10 @@ The recorder starts its own temporary server. It uses your Claude key if `backen
 
 The same switches are available as `POST /api/faults` (manager only), and `/api/health` reports the current mode. A failed or slow Claude call (over 6 s) also falls back to rules for a minute.
 
+**Judges join from their phones.** Press **Show QR** (manager header or presenter view). Each judge scans it, types a first name, and becomes the customer of one demo car: live ready time, extra-work approval, questions in English or Hindi. Six demo cars are available; guests and their sign-ins end when the day is reset. Joining is rate-limited and only open in demo mode. On a laptop, set `PUBLIC_URL` to an address phones can reach, or use the hosted link.
+
+**From the dealer system.** Open *Dealer system (illustrative adapter)* on the manager screen and press **Import sample day**: eight repair orders (sample data) become today's plan, out-of-stock parts are sourced straight away, and **Show dispatch** lists technician, bay and times per repair-order line. See section 3b.
+
 There is also a **hosted replay page** recorded from the real engine. Send it to judges who can't run the code.
 
 ---
@@ -146,7 +150,7 @@ There is also a **hosted replay page** recorded from the real engine. Send it to
 
 | Deck technology | Where | What it does |
 |---|---|---|
-| Claude API (tool use, structured output) | `llm.py`, `agents.py → IntakeAgent.parse`, `TriageAgent.classify`, `CommunicatorAgent.polish`, `lang.reply` | Reads messy English/Hindi/Hinglish messages into events; writes replies. Never makes scheduling decisions |
+| Claude API (tool use, structured output) | `llm.py`, `agents.py → IntakeAgent.parse`, `TriageAgent.classify`, `CommunicatorAgent.polish`, `lang.reply`, `ideas.py` | Reads messy English/Hindi/Hinglish messages into events; writes replies; suggests ideas that CP-SAT then checks. Never makes scheduling decisions |
 | Whisper | `voice.py`, `POST /api/voice`, `POST /api/voice/mechanic`, `frontend/src/speech.js` | Server-side speech-to-text for browsers without speech recognition (`requirements-voice.txt`) |
 | Google OR-Tools CP-SAT | `optimizer.py` | Every scheduling decision: 4-level lexicographic model |
 | XGBoost | `noshow_model.py`, `NoShowAgent` | No-show risk from booking history, calibrated; cross-validated against logistic regression |
@@ -163,6 +167,31 @@ There is also a **hosted replay page** recorded from the real engine. Send it to
 | WhatsApp via Twilio | `whatsapp.py`, `CommunicatorAgent.send`, `/api/whatsapp/inbound`, `/api/whatsapp/status` | Real messages to allow-listed numbers; simulated otherwise |
 | Docker | `Dockerfile`, `docker-compose.yml`, `render.yaml` | One-container app; Compose with PostgreSQL; Render blueprint |
 
+### 3b. Plugs into the dealer system (illustrative)
+
+*Torque plugs into the dealer system's service module: repair orders in, dispatch plan out. The service advisor keeps working in the DMS; Torque reads the day's repair orders (op codes, flat-rate hours, parts in stock), plans technicians and bays with CP-SAT, and sends each repair-order line's technician, bay, times and status back as the day changes.*
+
+| | |
+|---|---|
+| In | `POST /api/dms/import` with repair orders: RO number, customer, vehicle, waiter/drop-off/fleet/internal, arrival and promised time, lines with op code, labour hours and parts (in stock or not) |
+| Out | `GET /api/dms/schedule`: per RO line, technician, bay, start, end, status (scheduled, in progress, completed, not today) |
+| Updates | After every change, lines whose status, technician, bay or times changed are POSTed to `TORQUE_DMS_WEBHOOK_URL` |
+| Mapping | `dms/adapter.py → OP_CODES`: op codes to Torque operations; unknown codes are planned as an inspection, with a warning |
+| Sample | `backend/samples/repair_orders_day.json` (made-up data) |
+
+This is **not Tekion's real API**, which we don't have. It shows the shape of the integration with typical DMS fields.
+
+### 3c. Claude proposes, CP-SAT checks
+
+**Ask for ideas** on the manager screen: Claude reads the cars closest to their promise and suggests up to 3 reassignments in plain language. It never changes the plan. Each idea is re-solved by CP-SAT with that choice forced and scored with the optimizer's own lateness cost, and the manager can **Apply** it only if that check proves it lowers the cost (a fresh check runs again on apply). In our test run Claude suggested three plausible moves: one would have cost ₹2,860 more, one gave AC work to a technician without the AC skill (rejected), and one brought no gain. Without Claude, the same check runs on rule-based ideas. `POST /api/ideas`, `POST /api/ideas/{id}/apply` (`ideas.py`).
+
+### 3d. Optimizer guarantees
+
+- **Never worse than the rule.** Every solve also builds the earliest-due-date plan (it is CP-SAT's warm start). If CP-SAT runs out of time before beating it on emergencies and promises (scored exactly as the model scores them), the rule plan is used, and the log says so.
+- **Jobs about to start don't move** (15-minute freeze), also when the rule plan is used.
+- **Fair over the whole day:** workload balance counts work already done, not only what is left.
+- **Hard rules are never traded off:** skills, bay equipment, tools, lunch, absences, operation order and manager pins are constraints, not penalties.
+
 ---
 
 ## 4. Honest results (simulated)
@@ -171,27 +200,27 @@ There is also a **hosted replay page** recorded from the real engine. Send it to
 
 | Method | Day cost (penalties) ↓ | Profit/day ↑ | Waiting customers on time | All cars on time | Cars finished/day | Tech productivity | Worst lateness |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| **Torque** | **₹13,345** | **₹36,207** | 82% | 76% | 8.1 | **63%** | **51 min** |
-| Earliest due date (rule) | ₹14,437 | ₹30,459 | 83% | **80%** | 7.6 | 61% | 57 min |
+| **Torque** | **₹13,658** | **₹35,818** | 82% | 77.5% | 8.0 | **63%** | **49 min** |
+| Earliest due date (rule) | ₹14,437 | ₹30,459 | **83%** | **80%** | 7.6 | 61% | 57 min |
 | First come first served | ₹18,845 | ₹27,043 | 61% | 74% | 7.5 | 62% | 56 min |
-| Flat scoring (old reward) | ₹17,625 | ₹34,131 | 59% | 69% | **8.4** | 60% | 79 min |
+| Flat scoring (old reward) | ₹16,342 | ₹35,664 | 61% | 70% | **8.4** | 60% | 81 min |
 
 Paired comparison per day (Torque minus the other method): Wilcoxon signed-rank test, and a bootstrap 95% confidence interval of the mean difference (`significance` in `benchmark_results.json`).
 
 | Torque vs | Day cost difference | p | Profit difference | p |
 |---|---|---:|---|---:|
-| Earliest due date | −₹1,092 (95% CI −₹3,138 to +₹859) | 0.44 | **+₹5,749** (CI +₹2,856 to +₹8,696) | 0.001 |
-| First come first served | **−₹5,500** (CI −₹8,377 to −₹2,465) | 0.0002 | **+₹9,165** (CI +₹5,399 to +₹12,692) | <0.001 |
-| Flat scoring | −₹4,281 (CI −₹7,833 to −₹1,118) | 0.12 | +₹2,077 (CI −₹1,384 to +₹5,885) | 0.74 |
+| Earliest due date | −₹779 (95% CI −₹2,729 to +₹1,147) | 0.32 | **+₹5,360** (CI +₹2,639 to +₹8,064) | 0.0007 |
+| First come first served | **−₹5,187** (CI −₹8,030 to −₹2,143) | 0.0001 | **+₹8,775** (CI +₹4,898 to +₹12,365) | <0.001 |
+| Flat scoring | −₹2,683 (CI −₹5,950 to +₹459) | 0.24 | +₹154 (CI −₹3,211 to +₹3,753) | 0.89 |
 
 What this supports:
 
-- **Against first come first served:** 29% lower penalty cost and 34% more profit per simulated day. Both are statistically clear.
-- **Against earliest due date:** **19% more profit** (clear), because Torque finishes more cars (8.1 vs 7.6). The 8% lower penalty cost is **not** statistically significant. EDD delivers more cars on time overall (80% vs 76%).
-- **Against the old flat scoring:** far more waiting customers on time (82% vs 59%). The lower cost is borderline (the bootstrap interval excludes zero but the Wilcoxon test doesn't: p = 0.12), and the profit difference is not significant. Earlier runs with the parallel solver favoured flat scoring on cost, so treat this comparison as solver-dependent.
-- **Speed** (13th-gen i7 laptop, repeatable mode): morning plan about 0.17 s; slowest Torque solve in the benchmark 0.25 s.
-- **Impact in rupees** (`python -m torque.impact`, simulated, 300 working days): against earliest due date, about **₹5,749 more profit per day** (95% CI ₹2,855–₹8,696), roughly **₹17 lakh a year per workshop** or ₹1.7 crore across 10 workshops. Against first come first served about ₹9,165 more per day (₹27.5 lakh a year). These multiply simulated days by assumptions; they are not measurements. The dashboard's Benchmark tab shows the table.
-- **Scale** (`python -m torque.stress --sizes 8 20 40 80 --runs 5`, bigger generated days, laptop). Re-plan after a disruption, median / 95th percentile: 8 cars 0.14 / 0.21 s, 20 cars 1.1 / 2.6 s, 40 cars 4.0 / 5.2 s, 80 cars 4.4 / 6.8 s. **The "under 0.4 s" claim holds only for the 8-car day.** Plan quality, with a 2 s budget for the morning plan ("adaptive"): better than the earliest-due-date rule at 20 cars (₹0 vs ₹892 lateness cost) and 40 cars (₹5,164 vs ₹9,458), but **worse at 80 cars** (₹75,400 vs ₹25,186). Bigger workshops would need a longer solve budget or splitting the day by bay groups.
+- **Against first come first served:** 28% lower penalty cost and 32% more profit per simulated day. Both are statistically clear.
+- **Against earliest due date:** **18% more profit** (clear), because Torque finishes more cars (8.0 vs 7.6). The 5% lower penalty cost is **not** statistically significant, and EDD delivers slightly more cars on time overall (80% vs 77.5%).
+- **Against the old flat scoring:** far more waiting customers on time (82% vs 61%) and a shorter worst delay (49 vs 81 min); cost and profit differences are not significant.
+- **Speed** (13th-gen i7 laptop, repeatable mode): morning plan about 0.19 s; slowest Torque solve in the benchmark 0.38 s.
+- **Impact in rupees** (`python -m torque.impact`, simulated, 300 working days): against earliest due date about **₹5,360 more profit per day** (95% CI ₹2,639–₹8,064), roughly **₹16 lakh a year per workshop** or ₹1.6 crore across 10 workshops. Against first come first served about ₹8,775 more per day (₹26 lakh a year). These multiply simulated days by assumptions; they are not measurements. The dashboard's Benchmark tab shows the table.
+- **Scale** (`python -m torque.stress --sizes 8 20 40 80 --runs 5`, bigger generated days, laptop). Re-plan after a disruption, median / 95th percentile: 8 cars 0.18 / 0.37 s, 20 cars 1.1 / 3.2 s, 40 cars 3.9 / 5.5 s, 80 cars 4.5 / 7.0 s. **The "under 0.4 s" claim holds only for the 8-car day.** Plan quality with a 2 s budget for the morning plan ("adaptive"): better than the earliest-due-date rule at 20 cars (₹0 vs ₹892 lateness cost) and 40 cars (₹5,214 vs ₹9,458, and no car left unfinished vs 0.4); **equal at 80 cars**, where the "never worse than the rule" guarantee keeps the rule plan because the solver can't beat it in time. Bigger workshops would need a longer solve budget or splitting the day by bay groups.
 - **Optuna tuning did not help yet.** Two studies, both checked on unseen days: 40 trials on 8 training days (training cost ₹24,323 → ₹10,988, but held-out ₹30,641 vs ₹28,405 with the defaults), then 30 trials on 20 training days (training ₹20,944 → ₹14,308, held-out ₹19,916 vs ₹18,324). Both overfit, so the app keeps the built-in weights. The held-out check is what stops a lucky fit from going live (`backend/tuned_weights.json`, shown under *End-of-day learning* and in System status).
 - **No-show model:** on our synthetic booking history, logistic regression cross-validates slightly better than XGBoost (AUC 0.75 vs 0.72), as expected since that history is generated from a logistic formula. XGBoost is the default as planned; switch with `TORQUE_NOSHOW_MODEL=logreg`.
 
@@ -202,9 +231,9 @@ What this supports:
 backend/torque/   models, scenario, optimizer, baselines, engine, agents, llm, simulate, store, api, record_demo,
                   auth (sign-in), roles (mechanic/customer views), lang (language detection + replies),
                   users (accounts), db (SQLAlchemy tables), speed (Windows throttling opt-out),
-                  noshow_model (XGBoost), stats (SciPy), tune (Optuna), impact, stress, voice (Whisper), whatsapp (Twilio), settings, changes (previous plan vs new), faults (demo switches), autopilot (scripted demo), record_video
+                  noshow_model (XGBoost), stats (SciPy), tune (Optuna), impact, stress, dms/ (dealer adapter), ideas, voice (Whisper), whatsapp (Twilio), settings, changes (previous plan vs new), faults (demo switches), autopilot (scripted demo), record_video
 backend/tests/    pytest suite
-frontend/src/     Login, App (manager), MechanicApp, CustomerApp, Presenter, Gantt, ChangeList, FaultPanel, OfflineBanner, Autopilot, speech, i18n
+frontend/src/     Login, App (manager), MechanicApp, CustomerApp, Presenter, Gantt, ChangeList, FaultPanel, OfflineBanner, Autopilot, Join (QR), speech, i18n
 demo_page/        hosted replay page (index.html + demo.json)
 ```
 The API key stays in `backend/.env`, which is git-ignored. Never commit it.

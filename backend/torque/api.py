@@ -41,6 +41,7 @@ from .scenario import build_scenario
 from .settings import MAX_AUDIO_BYTES, MAX_TEXT, cors_origins, production, validate_days
 from .simulate import make_true_speed
 from . import dms
+from . import ideas as idea_box
 from . import voice as stt
 from . import whatsapp
 from .db import kind as db_kind
@@ -565,6 +566,43 @@ def reject_pending(_u=Depends(MANAGER)):
 def answer_approval(rid: str, body: Answer, _u=Depends(MANAGER)):
     with LOCK:
         return jsonable(changed(engine().answer_approval(rid, body.approved)))
+
+
+@app.post("/api/ideas")
+def ask_for_ideas(_u=Depends(MANAGER)):
+    """Claude proposes up to 3 reassignments; each is re-solved by CP-SAT and shown with its real cost."""
+    with LOCK:
+        ctx = idea_box.context(engine())
+    proposals = idea_box.ask_claude(LLM_CLIENT, ctx)  # outside the lock: the other screens keep updating
+    source = "Claude" if proposals else "rules"
+    with LOCK:
+        e = engine()
+        if proposals is None:
+            proposals = idea_box.rule_ideas(e)
+        checked = [idea_box.check(e, i) for i in proposals]
+        e.ideas = {c["id"]: c for c in checked}
+        good = sum(c["better"] for c in checked)
+        e.say("IDEAS", f"{len(checked)} idea(s) from {source}, each re-checked by the optimizer: {good} would lower "
+                       f"the lateness cost." if checked else f"No ideas from {source}: nothing to move.", "decision")
+        changed()
+        return jsonable({"source": source, "ideas": checked})
+
+
+@app.post("/api/ideas/{iid}/apply")
+def apply_idea(iid: str, _u=Depends(MANAGER)):
+    """Apply a checked idea, only if a fresh check on the current plan still says it's better."""
+    with LOCK:
+        e = engine()
+        old = e.ideas.get(iid)
+        if not old:
+            raise HTTPException(404, "Unknown idea — ask again")
+        fresh = idea_box.check(e, old)
+        if not fresh["better"]:
+            raise HTTPException(409, f"Not applied: {fresh['verdict']}")
+        e.say("IDEAS", f"Manager applied: {fresh['text']} ({fresh['verdict']})", "decision")
+        result = e.pin(fresh["op"], fresh["bay"], fresh["tech"], None)
+        e.ideas = {}
+        return jsonable(changed({"applied": fresh, "outcome": result}))
 
 
 @app.post("/api/pin")

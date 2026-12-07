@@ -358,6 +358,8 @@ export default function App({ user, token, onLogout, embedded = false }) {
             </div>
           </Card>
 
+          <IdeasCard run={run} busy={busy} />
+
           <QuickActions snap={snap} busy={busy} run={run} notArrived={notArrived} withParts={withParts} inShop={inShop} />
 
           {snap.pending && (
@@ -513,6 +515,35 @@ function SelectedOp({ sel, snap, run, whyText, setWhyText }) {
           {whyText && <div className="mt-2 text-[12px] bg-slate-50 rounded-lg p-2 text-slate-700">{whyText}</div>}
         </>
       ) : <div className="text-[11.5px] text-slate-400 mt-1">Started or finished work can't be moved.</div>}
+    </Card>
+  );
+}
+
+// Claude proposes, the optimizer checks: every idea is re-solved before it can be applied
+function IdeasCard({ run, busy }) {
+  const [res, setRes] = useState(null);
+  const [asking, setAsking] = useState(false);
+  const ask = async () => {
+    setAsking(true);
+    try { const r = await api.ideas(); if (r) setRes(r); } catch { /* shown by run's error banner */ }
+    finally { setAsking(false); }
+  };
+  const apply = async (id) => { const s = await run(() => api.applyIdea(id)); if (s) setRes(null); };
+  return (
+    <Card title="Ideas to cut lateness" right={<span className="text-[10.5px] text-slate-400">Claude proposes · CP-SAT checks</span>}>
+      <div className="flex items-center gap-2">
+        <Btn kind="dark" disabled={asking || busy} onClick={ask}>{asking ? "Thinking…" : "Ask for ideas"}</Btn>
+        {res && <span className="text-[11px] text-slate-500">Ideas from {res.source === "Claude" ? "Claude" : "rules (Claude off)"}; each re-solved by the optimizer</span>}
+      </div>
+      {res && res.ideas.length === 0 && <div className="text-[12px] text-slate-500 mt-2">Nothing to move right now.</div>}
+      {res && res.ideas.map((i) => (
+        <div key={i.id} className="border-t border-slate-100 mt-2 pt-2 text-[12px]">
+          <div className="font-semibold">{i.text || i.op}</div>
+          {i.why && <div className="text-slate-500">“{i.why}”</div>}
+          <div className={i.better ? "text-teal-700 font-semibold" : "text-slate-600"}>{i.verdict}{i.delays?.length ? ` · later: ${i.delays.join(", ")}` : ""}</div>
+          {i.better && <Btn kind="primary" className="mt-1" disabled={busy} onClick={() => apply(i.id)}>Apply</Btn>}
+        </div>
+      ))}
     </Card>
   );
 }

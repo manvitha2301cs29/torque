@@ -27,7 +27,7 @@ AGENT_NAMES = {
     "A1": "1 · Intake", "A2": "2 · Orchestrator", "A3": "3 · Technician", "A4": "4 · Parts",
     "A5": "5 · No-show", "A6": "6 · Walk-in triage", "A7": "7 · Optimizer", "A8a": "8a · Guardian",
     "A8b": "8b · Communicator", "A9": "9 · Feedback Router", "GATE": "Readiness gate", "WD": "Deadlock watchdog",
-    "SYS": "System", "DMS": "Dealer system",
+    "SYS": "System", "DMS": "Dealer system", "IDEAS": "Ideas (Claude → CP-SAT)",
 }
 
 
@@ -81,6 +81,7 @@ class Engine:
         self.day_closed = False
         self._quote_packages: dict = {}
         self.last_unplanned: set = set()
+        self.ideas: dict[str, dict] = {}  # last checked "Ask for ideas" suggestions, by id
         if true_speed:
             self.true_speed = dict(true_speed)
         if config:

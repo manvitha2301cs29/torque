@@ -15,60 +15,60 @@
    "days": 90,
    "day_cost": {
     "label": "Penalty cost saved per day (₹)",
-    "per_day": 1092.0,
+    "per_day": 778.56,
     "ci95": [
-     -858.71,
-     3138.01
+     -1146.69,
+     2728.91
     ]
    },
    "profit": {
     "label": "Extra profit per day (₹)",
-    "per_day": 5748.94,
+    "per_day": 5359.67,
     "ci95": [
-     2855.49,
-     8696.34
+     2638.52,
+     8064.06
     ]
    },
    "cars_done": {
     "label": "Extra cars finished per day",
-    "per_day": 0.42,
+    "per_day": 0.34,
     "ci95": [
-     0.23,
-     0.61
+     0.17,
+     0.51
     ]
    },
    "waiters_on_time_pct": {
     "label": "Waiting customers on time (percentage points)",
-    "per_day": -0.82,
+    "per_day": -0.31,
     "ci95": [
-     -4.01,
-     2.35
+     -3.37,
+     2.75
     ]
    },
    "per_year": {
     "1": {
-     "profit": 1724682,
+     "profit": 1607901,
      "profit_ci95": [
-      856647,
-      2608902
+      791556,
+      2419218
      ],
-     "penalty_saved": 327600
+     "penalty_saved": 233568
     },
     "10": {
-     "profit": 17246820,
+     "profit": 16079010,
      "profit_ci95": [
-      8566470,
-      26089020
+      7915560,
+      24192180
      ],
-     "penalty_saved": 3276000
+     "penalty_saved": 2335680
     },
     "50": {
-     "profit": 86234100,
+     "profit": 80395050,
      "profit_ci95": [
-      42832350,
-      130445100
+      39577800,
+      120960900
      ],
-     "penalty_saved": 16380000
+     "penalty_saved": 11678400
     }
    }
   },
@@ -77,60 +77,60 @@
    "days": 90,
    "day_cost": {
     "label": "Penalty cost saved per day (₹)",
-    "per_day": 5500.0,
+    "per_day": 5186.56,
     "ci95": [
-     2464.96,
-     8376.69
+     2143.38,
+     8030.0
     ]
    },
    "profit": {
     "label": "Extra profit per day (₹)",
-    "per_day": 9164.72,
+    "per_day": 8775.44,
     "ci95": [
-     5398.57,
-     12691.74
+     4897.86,
+     12364.57
     ]
    },
    "cars_done": {
     "label": "Extra cars finished per day",
-    "per_day": 0.6,
+    "per_day": 0.52,
     "ci95": [
-     0.39,
-     0.81
+     0.32,
+     0.72
     ]
    },
    "waiters_on_time_pct": {
     "label": "Waiting customers on time (percentage points)",
-    "per_day": 20.66,
+    "per_day": 21.18,
     "ci95": [
-     16.45,
-     24.77
+     16.97,
+     25.23
     ]
    },
    "per_year": {
     "1": {
-     "profit": 2749416,
+     "profit": 2632632,
      "profit_ci95": [
-      1619571,
-      3807522
+      1469358,
+      3709371
      ],
-     "penalty_saved": 1650000
+     "penalty_saved": 1555968
     },
     "10": {
-     "profit": 27494160,
+     "profit": 26326320,
      "profit_ci95": [
-      16195710,
-      38075220
+      14693580,
+      37093710
      ],
-     "penalty_saved": 16500000
+     "penalty_saved": 15559680
     },
     "50": {
-     "profit": 137470800,
+     "profit": 131631600,
      "profit_ci95": [
-      80978550,
-      190376100
+      73467900,
+      185468550
      ],
-     "penalty_saved": 82500000
+     "penalty_saved": 77798400
     }
    }
   },
@@ -139,63 +139,63 @@
    "days": 90,
    "day_cost": {
     "label": "Penalty cost saved per day (₹)",
-    "per_day": 4280.56,
+    "per_day": 2683.33,
     "ci95": [
-     1117.88,
-     7833.07
+     -459.23,
+     5949.71
     ]
    },
    "profit": {
     "label": "Extra profit per day (₹)",
-    "per_day": 2076.94,
+    "per_day": 154.44,
     "ci95": [
-     -1383.86,
-     5885.06
+     -3210.79,
+     3752.77
     ]
    },
    "cars_done": {
     "label": "Extra cars finished per day",
-    "per_day": -0.33,
+    "per_day": -0.44,
     "ci95": [
-     -0.49,
-     -0.19
+     -0.58,
+     -0.3
     ]
    },
    "waiters_on_time_pct": {
     "label": "Waiting customers on time (percentage points)",
-    "per_day": 23.02,
+    "per_day": 21.53,
     "ci95": [
-     18.75,
-     27.25
+     17.15,
+     25.94
     ]
    },
    "per_year": {
     "1": {
-     "profit": 623082,
+     "profit": 46332,
      "profit_ci95": [
-      -415158,
-      1765518
+      -963237,
+      1125831
      ],
-     "penalty_saved": 1284168
+     "penalty_saved": 804999
     },
     "10": {
-     "profit": 6230820,
+     "profit": 463320,
      "profit_ci95": [
-      -4151580,
-      17655180
+      -9632370,
+      11258310
      ],
-     "penalty_saved": 12841680
+     "penalty_saved": 8049990
     },
     "50": {
-     "profit": 31154100,
+     "profit": 2316600,
      "profit_ci95": [
-      -20757900,
-      88275900
+      -48161850,
+      56291550
      ],
-     "penalty_saved": 64208400
+     "penalty_saved": 40249950
     }
    }
   }
  },
- "markdown": "*Simulated over 90 days — not measured at a real workshop. 300 working days a year.*\n\n| Torque vs | Extra profit / day (95% CI) | Penalty saved / day (95% CI) | Extra cars / day | Extra profit / year, 1 workshop | Extra profit / year, 10 workshops | Extra profit / year, 50 workshops |\n|---|---|---|---|---|---|---|\n| Earliest due date (rule) | ₹5,749 (₹2,855 to ₹8,696) | ₹1,092 (−₹859 to ₹3,138) | +0.42 | ₹17.2 lakh | ₹1.72 crore | ₹8.62 crore |\n| First come first served | ₹9,165 (₹5,399 to ₹12,692) | ₹5,500 (₹2,465 to ₹8,377) | +0.60 | ₹27.5 lakh | ₹2.75 crore | ₹13.75 crore |\n| Old flat scoring | ₹2,077 (−₹1,384 to ₹5,885) | ₹4,281 (₹1,118 to ₹7,833) | -0.33 | ₹6.2 lakh | ₹62.3 lakh | ₹3.12 crore |"
+ "markdown": "*Simulated over 90 days — not measured at a real workshop. 300 working days a year.*\n\n| Torque vs | Extra profit / day (95% CI) | Penalty saved / day (95% CI) | Extra cars / day | Extra profit / year, 1 workshop | Extra profit / year, 10 workshops | Extra profit / year, 50 workshops |\n|---|---|---|---|---|---|---|\n| Earliest due date (rule) | ₹5,360 (₹2,639 to ₹8,064) | ₹779 (−₹1,147 to ₹2,729) | +0.34 | ₹16.1 lakh | ₹1.61 crore | ₹8.04 crore |\n| First come first served | ₹8,775 (₹4,898 to ₹12,365) | ₹5,187 (₹2,143 to ₹8,030) | +0.52 | ₹26.3 lakh | ₹2.63 crore | ₹13.16 crore |\n| Old flat scoring | ₹154 (−₹3,211 to ₹3,753) | ₹2,683 (−₹459 to ₹5,950) | -0.44 | ₹0.5 lakh | ₹4.6 lakh | ₹23.2 lakh |"
 }
