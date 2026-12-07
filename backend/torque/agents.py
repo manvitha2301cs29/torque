@@ -81,7 +81,10 @@ PART_WORDS = {"pump": "water pump", "gasket": "gasket", "pad": "brake pads", "br
 SAFETY_WORDS = ["brake", "steering", "smoke", "fire", "airbag", "fuel leak", "overheat", "won't stop", "not stopping",
                 "failed", "fail ho", "band ho", "dhuan", "aag lag"]
 BREAKDOWN_WORDS = ["fail", "not stopping", "smoke", "fire", "dhuan", "aag lag"]  # never means "work finished"
-ARRIVAL_WORDS = ["walk-in", "walk in", "new car", "nayi gaadi", "nai gaadi", "new gaadi", "just arrived"]
+BACK_WORDS = ["back", "aa gaya", "aa gayi", "wapas aaya", "wapas aayi", "returned", "wapas"]
+AWAY_WORDS = ["away", "road test", "going", "gaya", "gayi", "chali gayi", "ja raha", "ja rahi", "leaving", "parts run",
+              "break", "bahar", "doctor", "chutti", "lunch", "khana"]
+ARRIVAL_WORDS =["walk-in", "walk in", "new car", "nayi gaadi", "nai gaadi", "new gaadi", "just arrived"]
 
 
 class IntakeAgent:
@@ -163,11 +166,12 @@ class IntakeAgent:
             return Event(type="extra_work", customer=customer, description=text[:60], minutes=minutes or 45, cost=cost)
         if not customer and any(w in s for w in ARRIVAL_WORDS):
             return Event(type="walk_in", description=text, urgent=urgent)
-        if tech and any(w in s for w in ["back", "aa gaya", "returned", "wapas"]):
+        # "back" first: "aa gayi" (came back) also contains "gayi" (went)
+        if tech and any(w in s for w in BACK_WORDS):
             return Event(type="tech_back", tech=tech)
-        if tech and any(w in s for w in ["away", "road test", "going", "gaya", "ja raha", "leaving", "parts run",
-                                          "break", "bahar"]):
-            reason = "road test" if "road test" in s else ("parts run" if "part" in s else "away")
+        if tech and any(w in s for w in AWAY_WORDS):
+            reason = ("road test" if "road test" in s else "parts run" if "part" in s else
+                      "lunch" if any(w in s for w in ("lunch", "khana")) else "away")
             return Event(type="tech_away", tech=tech, minutes=minutes or 30, reason=reason)
         if (any(w in s for w in ["done", "finished", "complete", "ho gaya", "khatam"])
                 and not any(w in s for w in BREAKDOWN_WORDS)):

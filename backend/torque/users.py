@@ -82,7 +82,9 @@ class UsernameTaken(ValueError):
 
 
 class UserDB:
-    def __init__(self, path: str, demo_password: str = "torque123", staff_password: Optional[str] = None):
+    def __init__(self, path: str, demo_password: str = "torque123", staff_password: Optional[str] = None,
+                 demo: bool = True):
+        self.demo = demo
         self.lock = threading.Lock()
         self.db = sqlite3.connect(path, check_same_thread=False)
         self.db.row_factory = sqlite3.Row
@@ -100,6 +102,11 @@ class UserDB:
 
     def _seed(self, demo_password: str, staff_password: Optional[str]):
         for u in DEMO_USERS:
+            if not self.demo:
+                # production: public demo accounts can't sign in, even if an old database still has them
+                with self.lock, self.db:
+                    self.db.execute("UPDATE users SET salt = NULL, pw = NULL WHERE username = ?", (u["username"],))
+                continue
             if not self.get(u["username"]):
                 self._insert(u, None)
             # demo passwords always follow TORQUE_DEMO_PASSWORD
@@ -206,7 +213,9 @@ def main():
     sub.add_parser("passwd").add_argument("username")
     a = ap.parse_args()
 
-    db = UserDB(default_path(), os.getenv("TORQUE_DEMO_PASSWORD", "torque123"), os.getenv("TORQUE_STAFF_PASSWORD"))
+    from .settings import production
+    db = UserDB(default_path(), os.getenv("TORQUE_DEMO_PASSWORD", "torque123"), os.getenv("TORQUE_STAFF_PASSWORD"),
+                demo=not production())
     try:
         if a.cmd == "list":
             for u in db.all():

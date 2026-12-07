@@ -35,6 +35,9 @@ class Faults:
             return True
         return False
 
+    def restore_pending(self) -> bool:
+        return self._restore_unlogged and not self.network_down()
+
     def view(self) -> dict:
         return {"claude_off": self.claude_off, "solver_starved": self.solver_starved,
                 "network_drop_seconds": self.seconds_left()}

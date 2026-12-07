@@ -1,5 +1,5 @@
-import React, { useState } from "react";
-import { login, signup } from "./api";
+import React, { useEffect, useState } from "react";
+import { demoAccounts, login, signup } from "./api";
 
 export function Logo({ size = 30, dark = false }) {
   return (
@@ -71,6 +71,8 @@ export default function Login({ onSignIn }) {
   const [err, setErr] = useState(null);
   const [busy, setBusy] = useState(false);
   const [creating, setCreating] = useState(false);
+  const [demo, setDemo] = useState(true); // the server turns demo accounts off in production
+  useEffect(() => { demoAccounts().then((d) => setDemo(d.accounts.length > 0)).catch(() => {}); }, []);
 
   const go = async (u, p, presenter = false) => {
     setBusy(true); setErr(null);
@@ -116,7 +118,7 @@ export default function Login({ onSignIn }) {
           <div className="flex flex-col gap-1.5">
             <label htmlFor="user" className="text-[14px] font-semibold">Username</label>
             <input id="user" value={username} onChange={(e) => setUsername(e.target.value)} autoComplete="username"
-              className="h-12 px-3.5 border-[1.5px] border-[#cfcfca] rounded-lg text-[16px]" placeholder="e.g. priya, arun, ravi" />
+              className="h-12 px-3.5 border-[1.5px] border-[#cfcfca] rounded-lg text-[16px]" placeholder={demo ? "e.g. priya, arun, ravi" : ""} />
           </div>
           <div className="flex flex-col gap-1.5">
             <label htmlFor="pass" className="text-[14px] font-semibold">Password</label>
@@ -129,6 +131,7 @@ export default function Login({ onSignIn }) {
             New customer? Create an account
           </button>
 
+          {demo && (<>
           <div className="flex items-center gap-3 text-mut text-[13px]">
             <span className="flex-1 h-px bg-line" />Demo for judges — one click<span className="flex-1 h-px bg-line" />
           </div>
@@ -146,6 +149,7 @@ export default function Login({ onSignIn }) {
             Open presenter view (all three side by side) →
           </button>
           <p className="text-[12px] text-mut text-center">Demo accounts: priya (manager) · arun, suresh, deepa, rahul (mechanics) · ravi, meena, pooja, rohit (customers). Password: {DEMO_PASSWORD}</p>
+          </>)}
         </form>
         )}
       </section>

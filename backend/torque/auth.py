@@ -17,12 +17,15 @@ from typing import Optional
 
 from fastapi import Header, HTTPException
 
+from .settings import production, require_secret_in_production
 from .users import UserDB, default_path
 
+require_secret_in_production()
 SECRET = (os.getenv("TORQUE_SECRET") or secrets.token_hex(32)).encode()
 TOKEN_TTL = 12 * 3600
 DEMO_PASSWORD = os.getenv("TORQUE_DEMO_PASSWORD", "torque123")
-USERS = UserDB(default_path(), DEMO_PASSWORD, os.getenv("TORQUE_STAFF_PASSWORD"))
+DEMO = not production()
+USERS = UserDB(default_path(), DEMO_PASSWORD, os.getenv("TORQUE_STAFF_PASSWORD"), demo=DEMO)
 
 
 def public(u: dict) -> dict:

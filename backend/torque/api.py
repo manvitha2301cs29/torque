@@ -13,10 +13,12 @@ import os
 import random
 import threading
 from pathlib import Path
-from typing import Literal, Optional
+import tempfile
+from typing import Annotated, Literal, Optional
 
 from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, File, HTTPException, UploadFile, WebSocket, WebSocketDisconnect
+from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
@@ -33,12 +35,13 @@ from .faults import Faults
 from .roles import customer_action, customer_view, mechanic_action, mechanic_view
 from .llm import LLM
 from .scenario import build_scenario
+from .settings import MAX_AUDIO_BYTES, MAX_TEXT, cors_origins, production
 from .simulate import make_true_speed
 from .store import Store
 from .users import DEMO_USERS, UsernameTaken, default_path
 
 app = FastAPI(title="Torque — Autonomous Appointment & Dispatch Orchestrator")
-app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
+app.add_middleware(CORSMiddleware, allow_origins=cors_origins(), allow_methods=["*"], allow_headers=["*"])
 
 LOCK = threading.Lock()
 STATE = {"engine": None, "version": 0}
@@ -113,12 +116,15 @@ def jsonable(x):
 
 
 # ---------------------------------------------------------------- models
+Message = Annotated[str, Field(max_length=MAX_TEXT)]  # also caps what one request can cost in Claude calls
+
+
 class Advance(BaseModel):
     minutes: int = 15
 
 
 class Text(BaseModel):
-    text: str
+    text: Message
 
 
 class EventIn(BaseModel):
@@ -130,8 +136,8 @@ class EventIn(BaseModel):
     minutes: Optional[int] = None
     part: Optional[str] = None
     op: Optional[str] = None
-    description: Optional[str] = None
-    reason: Optional[str] = None
+    description: Optional[Message] = None
+    reason: Optional[Message] = None
     cost: Optional[int] = None
     customer_type: Optional[str] = None
 
@@ -186,11 +192,11 @@ class FaultsIn(BaseModel):
 
 
 class RoleAction(BaseModel):
-    text: Optional[str] = None
+    text: Optional[Message] = None
     lang: Optional[str] = None
     minutes: Optional[int] = None
-    reason: Optional[str] = None
-    description: Optional[str] = None
+    reason: Optional[Message] = None
+    description: Optional[Message] = None
     cost: Optional[int] = None
     id: Optional[str] = None
     approved: Optional[bool] = None
@@ -242,6 +248,8 @@ def do_signup(body: SignupIn):
 
 @app.get("/api/demo_accounts")
 def demo_accounts():
+    if not auth.DEMO:  # production: no public accounts to offer
+        return {"password_hint": None, "accounts": []}
     return {"password_hint": "torque123" if auth.DEMO_PASSWORD == "torque123" else None,
             "accounts": DEMO_USERS}
 
@@ -454,12 +462,22 @@ async def voice(audio: UploadFile = File(...), _u=Depends(MANAGER)):
     except Exception:
         raise HTTPException(501, "Server-side Whisper not installed (pip install faster-whisper). "
                                  "Use the browser microphone button instead.")
-    data = await audio.read()
-    tmp = Path("/tmp/torque_voice.webm")
-    tmp.write_bytes(data)
-    model = WhisperModel(os.getenv("WHISPER_MODEL", "base"), compute_type="int8")
-    segs, _ = model.transcribe(str(tmp))
-    text = " ".join(s.text for s in segs).strip()
+    data = await audio.read(MAX_AUDIO_BYTES + 1)
+    if len(data) > MAX_AUDIO_BYTES:
+        raise HTTPException(413, "Recording too long (10 MB at most)")
+
+    def transcribe() -> str:
+        """Runs in a worker thread so the server keeps answering while Whisper works."""
+        with tempfile.NamedTemporaryFile(suffix=".webm", delete=False) as f:
+            f.write(data)
+        try:
+            model = WhisperModel(os.getenv("WHISPER_MODEL", "base"), compute_type="int8")
+            segs, _ = model.transcribe(f.name)
+            return " ".join(s.text for s in segs).strip()
+        finally:
+            os.unlink(f.name)
+
+    text = (await run_in_threadpool(transcribe))[:MAX_TEXT]
     with LOCK:
         e = engine()
         ev = e.intake.parse(text)
@@ -471,7 +489,28 @@ async def voice(audio: UploadFile = File(...), _u=Depends(MANAGER)):
 def health():
     return {"ok": True, "llm": LLM_CLIENT.enabled, "llm_error": LLM_CLIENT.last_error,
             "solver": "starved" if FAULTS.solver_starved else "normal", "repeatable": STATE["engine"].repeatable if STATE["engine"] else repeatable_setting(),
-            "push": "off" if FAULTS.network_down() else "on"}
+            "push": "off" if FAULTS.network_down() else "on", "env": "production" if production() else "demo"}
+
+
+SOCKET_LOCK_WAIT = 2.0  # seconds; a socket skips a round rather than wait for a long solve
+
+
+def socket_update(u: dict, last: int) -> Optional[tuple[str, int]]:
+    """Worker thread: the user's screen as JSON if it changed since `last`, else None.
+    The workshop lock is held during CP-SAT solves, so it must never be waited for on the event loop."""
+    if not LOCK.acquire(timeout=SOCKET_LOCK_WAIT):
+        return None
+    try:
+        if FAULTS.just_restored():
+            engine().say("SYS", "Connection restored — screens resynced.", "info")
+            STATE["version"] += 1
+        if STATE["version"] == last:
+            return None
+        v = role_view(u)
+        v["version"] = STATE["version"]
+        return json.dumps(v, default=str), STATE["version"]
+    finally:
+        LOCK.release()
 
 
 @app.websocket("/ws")
@@ -490,17 +529,13 @@ async def ws(sock: WebSocket):
             if FAULTS.network_down():
                 await sock.close(code=4503)
                 return
-            if not LOCK.locked() and FAULTS.just_restored():  # order: don't use it up while busy
-                with LOCK:
-                    engine().say("SYS", "Connection restored — screens resynced.", "info")
-                    STATE["version"] += 1
-            if STATE["version"] != last and not LOCK.locked():
-                with LOCK:
-                    v = role_view(u)
-                    v["version"] = last = STATE["version"]
-                await sock.send_text(json.dumps(v, default=str))
+            if STATE["version"] != last or FAULTS.restore_pending():
+                update = await asyncio.to_thread(socket_update, u, last)
+                if update:
+                    text, last = update
+                    await sock.send_text(text)
             await asyncio.sleep(0.3)
-    except WebSocketDisconnect:
+    except (WebSocketDisconnect, RuntimeError):  # RuntimeError: sending after the browser went away
         return
 
 
@@ -517,5 +552,7 @@ if DIST.exists():
     def spa(path: str):
         if path.startswith("api/"):
             raise HTTPException(404)
-        f = DIST / path
-        return FileResponse(f if f.is_file() else DIST / "index.html")
+        # only files inside the built site: "..%2F" in the URL must never reach .env or the database
+        f = (DIST / path).resolve()
+        inside = f.is_relative_to(DIST.resolve()) and f.is_file()
+        return FileResponse(f if inside else DIST / "index.html")
