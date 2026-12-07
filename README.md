@@ -72,8 +72,9 @@ cd frontend && npm install && npm run dev        # http://localhost:5173 (proxie
 ### Tests, benchmark, demo recording
 ```bash
 cd backend
-PYTHONPATH=. pytest -q                                   # 46 tests
-PYTHONPATH=. python -m torque.simulate --days 90 --out benchmark_results.json
+PYTHONPATH=. pytest -q                                   # 102 tests
+TORQUE_REPEATABLE=1 PYTHONPATH=. python -m torque.simulate --days 90 --out benchmark_results.json
+PYTHONPATH=. python -m torque.tune --trials 40 --days 8      # Optuna, writes tuned_weights.json
 PYTHONPATH=. python -m torque.record_demo                # writes demo_recording.json for the replay page
 ```
 
@@ -124,45 +125,71 @@ There is also a **hosted replay page** recorded from the real engine. Send it to
 |---|---|
 | 1 Intake (Claude structured output, Whisper) | `agents.py → IntakeAgent`, `llm.py` (forced tool use), `/api/voice` (optional faster-whisper) and browser mic |
 | 2 Orchestrator | `engine.py → Engine.handle` routes each event to its agent |
-| 3 Technician (absences, learned speeds) | `TechnicianAgent`: away time plus a buffer; running work is split so the car leaves the lift |
+| 3 Technician (absences, learned speeds, P50/P80) | `TechnicianAgent`: away time plus a buffer; log-normal P50/P80 job times (`estimate`); running work is split so the car leaves the lift |
 | 4 Parts (vendor vs branches) | `PartsAgent`: each option is scored by a what-if re-solve; evening check for tomorrow's parts |
-| 5 No-show (booking history only) | `NoShowAgent`: scikit-learn logistic regression on lead days, slot hour, reminder reply, reschedules |
-| 6 Walk-in triage | `TriageAgent`: hard safety-word rule first, Claude for unclear cases, Poisson walk-in forecast, live quotes, elastic buffer |
+| 5 No-show (booking history only) | `NoShowAgent` + `noshow_model.py`: calibrated XGBoost (or logistic regression) on lead days, slot hour, reminder reply, reschedules |
+| 6 Walk-in triage | `TriageAgent`: hard safety-word rule first, Claude for unclear cases, Gamma–Poisson walk-in forecast, live quotes, elastic buffer |
 | 7 Optimizer | `optimizer.py`: CP-SAT flexible job shop with optional intervals, NoOverlap on bays/techs/cars, Cumulative on tools, precedence, pins, 15-min freeze, 4-level lexicographic objective, warm start |
 | 8a Guardian | `Engine.guardian_check` / `ripple`: auto-apply small changes; ask the manager when a customer becomes late by more than 15 min or the plan churns too much |
-| 8b Communicator | `CommunicatorAgent`: customer/tech/branch messages, one-tap "ready on time?" |
+| 8b Communicator | `CommunicatorAgent` + `whatsapp.py`: customer/tech/branch messages (Twilio when configured), one-tap "ready on time?" |
 | 9 Feedback Router | `FeedbackRouterAgent.run`: speeds (EMA + blending), customer weights from 👎, stability from rejections, no-show retrain, walk-in rates; **validated on simulated days before going live** |
 | Readiness gate, tool lock/unlock | `Engine.gate`, `_start`, `_finish` |
 | Deadlock watchdog | `Engine.watchdog` (cycle detection in the wait-for graph) |
 | Manager pins / approval | `/api/pin`, `/api/pending/approve` |
 | Ghost plans | **Phase 2, not built** |
 
-**Stack used:** Claude API (tool use, structured output), OR-Tools CP-SAT, scikit-learn, FastAPI, Pydantic, SQLite, WebSockets, React + Vite + Tailwind, vis-timeline, pytest, Docker. Whisper is optional (browser speech input works without it).
-**Note:** the simulator is a small custom discrete-event loop inside the engine, not SimPy. Either update the deck or say this if asked.
+### Every technology in the deck, in the code
+
+`GET /api/stack` (no sign-in) and **System status** on the manager screen show which of these are active right now.
+
+| Deck technology | Where | What it does |
+|---|---|---|
+| Claude API (tool use, structured output) | `llm.py`, `agents.py → IntakeAgent.parse`, `TriageAgent.classify`, `CommunicatorAgent.polish`, `lang.reply` | Reads messy English/Hindi/Hinglish messages into events; writes replies. Never makes scheduling decisions |
+| Whisper | `voice.py`, `POST /api/voice`, `POST /api/voice/mechanic`, `frontend/src/speech.js` | Server-side speech-to-text for browsers without speech recognition (`requirements-voice.txt`) |
+| Google OR-Tools CP-SAT | `optimizer.py` | Every scheduling decision: 4-level lexicographic model |
+| XGBoost | `noshow_model.py`, `NoShowAgent` | No-show risk from booking history, calibrated; cross-validated against logistic regression |
+| scikit-learn | `noshow_model.py` | Probability calibration, 5-fold AUC/Brier, logistic-regression fallback |
+| NumPy | `agents.synthetic_booking_history`, `simulate.py`, `stats.py` | Booking history, random streams, statistics |
+| SciPy | `stats.py` | Gamma–Poisson walk-in forecast with credible intervals, log-normal P50/P80 job times, Wilcoxon + bootstrap for the benchmark |
+| Optuna | `tune.py`, `GET /api/tuning` | Network-wide weights tuned on simulated days (TPE, median pruning), used only if they win on held-out days |
+| Python · FastAPI · Pydantic | `api.py` | REST API, request validation, background work off the event loop |
+| SQLite (demo) / PostgreSQL | `db.py`, `users.py`, `store.py`, `migrate_sqlite_to_pg.py` | SQLAlchemy Core; `DATABASE_URL` picks the database |
+| WebSockets | `api.py → /ws`, `frontend/src/api.js → openLive` | Live push to every screen |
+| React · Vite · Tailwind · vis-timeline | `frontend/src/` (`Gantt.jsx` lazy-loaded) | Manager board, mechanic and customer phones, Gantt |
+| SimPy | `simulate.py → run_day` | Simulated days for the benchmark, tuning and end-of-day validation |
+| pytest | `backend/tests/` | `cd backend && PYTHONPATH=. pytest -q` |
+| WhatsApp via Twilio | `whatsapp.py`, `CommunicatorAgent.send`, `/api/whatsapp/inbound`, `/api/whatsapp/status` | Real messages to allow-listed numbers; simulated otherwise |
+| Docker | `Dockerfile`, `docker-compose.yml`, `render.yaml` | One-container app; Compose with PostgreSQL; Render blueprint |
 
 ---
 
 ## 4. Honest results (simulated)
 
-90 simulated days (seeds 1–90). Every method gets the same disruptions and the same real job times. These are simulations, not measurements from a real workshop. Torque and flat scoring use a time-limited parallel solver, so we ran the benchmark twice and show the range.
+90 simulated days (seeds 1–90), produced by `TORQUE_REPEATABLE=1 python -m torque.simulate --days 90` (SimPy driver), so every run gives exactly these numbers. Every method faces the same disruptions and the same real job times. These are **simulations, not measurements from a real workshop**.
 
 | Method | Day cost (penalties) ↓ | Profit/day ↑ | Waiting customers on time | All cars on time | Cars finished/day | Tech productivity | Worst lateness |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| **Torque** | ₹17,699–18,856 | ₹29,745–31,628 | 77–78% | 70–73% | 8.2 | 66% | 73–74 min |
-| Flat scoring (old reward) | ₹15,737–17,442 | ₹33,303–35,230 | 66–68% | 72–73% | 8.5 | 61% | 65–66 min |
-| Earliest due date (rule) | ₹17,890 | ₹26,149 | 79% | 76% | 7.8 | 63% | 71 min |
-| First come first served | ₹20,243 | ₹25,157 | 60% | 69% | 7.5 | 64% | 61 min |
+| **Torque** | **₹13,345** | **₹36,207** | 82% | 76% | 8.1 | **63%** | **51 min** |
+| Earliest due date (rule) | ₹14,437 | ₹30,459 | 83% | **80%** | 7.6 | 61% | 57 min |
+| First come first served | ₹18,845 | ₹27,043 | 61% | 74% | 7.5 | 62% | 56 min |
+| Flat scoring (old reward) | ₹17,625 | ₹34,131 | 59% | 69% | **8.4** | 60% | 79 min |
 
-What these results support:
+Paired comparison per day (Torque minus the other method): Wilcoxon signed-rank test, and a bootstrap 95% confidence interval of the mean difference (`significance` in `benchmark_results.json`).
 
-- **Against earliest due date:** Torque makes **14–21% more simulated profit** by finishing more cars. Penalty cost is **about the same** (from 5% higher to 1% lower), and Torque was cheaper on 37–41 of 90 days. EDD is slightly better on cars delivered on time.
-- **Against first come first served:** Torque has **7–13% lower penalty cost** and **18–26% more profit**, with many more waiting customers on time (77–78% vs 60%).
-- **Against the old flat scoring:** Torque keeps more waiting customers on time (77–78% vs 66–68%), but flat scoring had **8–12% lower penalty cost** and **10–11% more profit** here.
-- **Re-plan speed** (13th-gen Intel i7 laptop): the 8-car, 30-operation morning plan took 0.36–0.38 s. The slowest solve in the two benchmark runs was 0.39 s.
+| Torque vs | Day cost difference | p | Profit difference | p |
+|---|---|---:|---|---:|
+| Earliest due date | −₹1,092 (95% CI −₹3,138 to +₹859) | 0.44 | **+₹5,749** (CI +₹2,856 to +₹8,696) | 0.001 |
+| First come first served | **−₹5,500** (CI −₹8,377 to −₹2,465) | 0.0002 | **+₹9,165** (CI +₹5,399 to +₹12,692) | <0.001 |
+| Flat scoring | −₹4,281 (CI −₹7,833 to −₹1,118) | 0.12 | +₹2,077 (CI −₹1,384 to +₹5,885) | 0.74 |
 
-**Repeatable mode** (`TORQUE_REPEATABLE=1`) gives identical results on every run. Over the same 90 days: day cost ₹18,277, profit ₹30,948, waiting customers on time 77%, all cars on time 70%. The morning plan took about 0.2 s; one benchmark solve took 1.06 s. Flat scoring does much worse in this mode (₹23,256), so its comparison depends on the solver setting.
+What this supports:
 
-On Windows, Torque opts its own process out of background power throttling, which had made re-plans several times slower.
+- **Against first come first served:** 29% lower penalty cost and 34% more profit per simulated day. Both are statistically clear.
+- **Against earliest due date:** **19% more profit** (clear), because Torque finishes more cars (8.1 vs 7.6). The 8% lower penalty cost is **not** statistically significant. EDD delivers more cars on time overall (80% vs 76%).
+- **Against the old flat scoring:** far more waiting customers on time (82% vs 59%). The lower cost is borderline (the bootstrap interval excludes zero but the Wilcoxon test doesn't: p = 0.12), and the profit difference is not significant. Earlier runs with the parallel solver favoured flat scoring on cost, so treat this comparison as solver-dependent.
+- **Speed** (13th-gen i7 laptop, repeatable mode): morning plan about 0.17 s; slowest Torque solve in the benchmark 0.25 s.
+- **Optuna tuning did not help yet.** 40 trials on 8 training days cut the training-day cost from ₹24,323 to ₹10,988, but on 8 held-out days it was worse (₹30,641 vs ₹28,405 with the defaults). That is overfitting, so the app keeps the built-in weights (`backend/tuned_weights.json`, shown under *End-of-day learning*).
+- **No-show model:** on our synthetic booking history, logistic regression cross-validates slightly better than XGBoost (AUC 0.75 vs 0.72), as expected since that history is generated from a logistic formula. XGBoost is the default as planned; switch with `TORQUE_NOSHOW_MODEL=logreg`.
 
 ---
 
@@ -170,9 +197,10 @@ On Windows, Torque opts its own process out of background power throttling, whic
 ```
 backend/torque/   models, scenario, optimizer, baselines, engine, agents, llm, simulate, store, api, record_demo,
                   auth (sign-in), roles (mechanic/customer views), lang (language detection + replies),
-                  users (accounts), speed (Windows throttling opt-out), changes (previous plan vs new), faults (demo switches), autopilot (scripted demo), record_video
+                  users (accounts), db (SQLAlchemy tables), speed (Windows throttling opt-out),
+                  noshow_model (XGBoost), stats (SciPy), tune (Optuna), voice (Whisper), whatsapp (Twilio), settings, changes (previous plan vs new), faults (demo switches), autopilot (scripted demo), record_video
 backend/tests/    pytest suite
-frontend/src/     Login, App (manager), MechanicApp, CustomerApp, Presenter, Gantt, ChangeList, FaultPanel, OfflineBanner, Autopilot, i18n
+frontend/src/     Login, App (manager), MechanicApp, CustomerApp, Presenter, Gantt, ChangeList, FaultPanel, OfflineBanner, Autopilot, speech, i18n
 demo_page/        hosted replay page (index.html + demo.json)
 ```
 The API key stays in `backend/.env`, which is git-ignored. Never commit it.

@@ -1,0 +1,49 @@
+{
+ "config": {
+  "weights": {
+   "waiter": 8.781506572535687,
+   "dropoff": 2.202919810595502,
+   "fleet": 5.146600273686564,
+   "internal": 0
+  },
+  "stability": 1.3390207355823947,
+  "efficiency": {
+   "finish": 3,
+   "balance": 2
+  }
+ },
+ "train": {
+  "days": [
+   1000,
+   1001,
+   1002,
+   1003,
+   1004,
+   1005,
+   1006,
+   1007
+  ],
+  "tuned": 10987.5,
+  "default": 24322.5
+ },
+ "held_out": {
+  "days": [
+   2000,
+   2001,
+   2002,
+   2003,
+   2004,
+   2005,
+   2006,
+   2007
+  ],
+  "tuned": 30641.2,
+  "default": 28405
+ },
+ "trials": 40,
+ "pruned": 21,
+ "sampler": "TPE (seed 42)",
+ "time_limit": 0.35,
+ "seconds": 335.4,
+ "use": false
+}

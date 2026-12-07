@@ -393,6 +393,7 @@ export default function App({ user, token, onLogout, embedded = false }) {
           {sel && <SelectedOp sel={sel} snap={snap} run={run} whyText={whyText} setWhyText={setWhyText} />}
 
           <FaultPanel faults={snap.faults} llm={snap.llm} run={run} />
+          <SystemStatus />
 
           <Card title="What changed" right={<span className="text-[10.5px] text-slate-400">previous plan → new plan</span>}>
             <ChangeList history={snap.change_history} />
@@ -510,6 +511,29 @@ function SelectedOp({ sel, snap, run, whyText, setWhyText }) {
         </>
       ) : <div className="text-[11.5px] text-slate-400 mt-1">Started or finished work can't be moved.</div>}
     </Card>
+  );
+}
+
+// What is really running now, from /api/stack (collapsed until opened)
+function SystemStatus() {
+  const [stack, setStack] = useState(null);
+  const load = () => api.stack().then(setStack).catch(() => {});
+  return (
+    <details className="bg-white rounded-xl border border-slate-200 shadow-sm px-4 py-2.5" onToggle={(e) => e.target.open && load()}>
+      <summary className="cursor-pointer text-[13px] font-semibold text-slate-700">
+        System status{stack && <span className="ml-2 text-[11px] text-slate-500">{stack.items.filter((i) => i.active).length}/{stack.items.length} active</span>}
+      </summary>
+      {!stack ? <div className="text-[12px] text-slate-400 py-2">Loading…</div> : (
+        <ul className="pt-2 pb-1 flex flex-col gap-1.5">
+          {stack.items.map((i) => (
+            <li key={i.name} className="text-[12px] leading-snug flex gap-2">
+              <span aria-hidden="true" className={`mt-1 w-2 h-2 rounded-full shrink-0 ${i.active ? "bg-good" : "bg-slate-300"}`} />
+              <span><b>{i.name}</b> <span className="text-slate-500">— {i.used_for}</span><br /><span className={i.active ? "text-teal-700" : "text-slate-400"}>{i.active ? "Active" : "Inactive"}: {i.detail}</span></span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </details>
   );
 }
 

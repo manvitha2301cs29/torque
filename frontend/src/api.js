@@ -109,6 +109,7 @@ export const api = {
   endOfDay: () => call("/api/end_of_day"),
   benchmark: () => call("/api/benchmark", null, "GET"),
   tuning: () => call("/api/tuning", null, "GET"),
+  stack: () => call("/api/stack", null, "GET"),
   faults: (change) => call("/api/faults", change),
   autopilot: (action) => call("/api/demo/autopilot", { action }),
   voice: (blob, lang) => sendAudio("/api/voice", blob, lang, TOKEN),

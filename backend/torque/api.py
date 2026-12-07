@@ -120,6 +120,7 @@ def publish():
 
 
 AUTOPILOT = Autopilot(LOCK, reset_for_autopilot, engine, publish)
+DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
 
 
 def changed(extra: Optional[dict] = None) -> dict:
@@ -557,6 +558,53 @@ async def mechanic_voice(audio: UploadFile = File(...), lang: Optional[str] = Fo
     return {**out, "transcript": text}
 
 
+def package_version(name: str) -> Optional[str]:
+    from importlib.metadata import PackageNotFoundError, version
+    try:
+        return version(name)
+    except PackageNotFoundError:
+        return None
+
+
+@app.get("/api/stack")
+def stack():
+    """Which technologies are active right now (public: judges can check it without signing in)."""
+    tuned, tuned_message = load_global_defaults()
+    e = STATE["engine"]
+    model = e.noshow.report() if e else None
+    rows = [
+        ("Claude API", "Agent 1 intake, Agent 6 triage, Agent 8b replies (tool use, structured output)",
+         LLM_CLIENT.enabled, "on" if LLM_CLIENT.enabled else "off: built-in rules and templates"),
+        ("Whisper (faster-whisper)", "server-side speech-to-text for browsers without speech recognition",
+         stt.available(), "installed" if stt.available() else "not installed: browser speech recognition only"),
+        ("OR-Tools CP-SAT", "Agent 7 optimizer: every scheduling decision", True,
+         f"ortools {package_version('ortools')}, " + ("repeatable search" if repeatable_setting() else "parallel search")),
+        ("XGBoost", "Agent 5 no-show risk (calibrated)", bool(model and model["model"] == "xgboost"),
+         (f"live model: {model['model']}" if model else "loads with the first workshop day")),
+        ("scikit-learn", "calibration, cross-validation, logistic regression fallback", True,
+         package_version("scikit-learn")),
+        ("NumPy", "booking history, simulation random streams", True, package_version("numpy")),
+        ("SciPy", "Gamma-Poisson walk-in forecast, log-normal P50/P80 job times, Wilcoxon + bootstrap", True,
+         package_version("scipy")),
+        ("Optuna", "network-wide weights tuned on simulated days", tuned is not None, tuned_message),
+        ("SimPy", "simulated days for the benchmark, tuning and end-of-day validation", True,
+         package_version("simpy")),
+        ("FastAPI + Pydantic", "REST API, WebSocket push, request validation", True,
+         f"fastapi {package_version('fastapi')}, pydantic {package_version('pydantic')}"),
+        ("Database", "accounts, event log, plan versions, feedback (SQLAlchemy Core)", True, db_kind(STORE.url)),
+        ("WebSockets", "live push to every screen", True, "/ws"),
+        ("WhatsApp via Twilio", "Agent 8b messages and replies", WHATSAPP.live,
+         "live (allow-listed numbers)" if WHATSAPP.live else "simulated: missing " + ", ".join(whatsapp.missing_settings())),
+        ("React, Vite, Tailwind, vis-timeline", "manager board, mechanic and customer screens, Gantt", DIST.exists(),
+         "built" if DIST.exists() else "not built: cd frontend && npx vite build"),
+        ("pytest", "test suite (cd backend && pytest -q)", package_version("pytest") is not None, package_version("pytest")),
+        ("Docker", "Dockerfile, docker-compose.yml, render.yaml", Path("/.dockerenv").exists(),
+         "running in a container" if Path("/.dockerenv").exists() else "not in a container now"),
+    ]
+    return {"env": "production" if production() else "demo",
+            "items": [{"name": n, "used_for": u, "active": bool(a), "detail": d} for n, u, a, d in rows]}
+
+
 @app.get("/api/health")
 def health():
     return {"ok": True, "llm": LLM_CLIENT.enabled, "llm_error": LLM_CLIENT.last_error,
@@ -614,7 +662,6 @@ async def ws(sock: WebSocket):
 
 
 # ---------------------------------------------------------------- serve the built dashboard
-DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
 if DIST.exists():
     app.mount("/assets", StaticFiles(directory=DIST / "assets"), name="assets")
 
