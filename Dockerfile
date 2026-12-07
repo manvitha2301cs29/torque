@@ -18,7 +18,7 @@ COPY --from=web /web/dist frontend/dist
 RUN useradd --create-home --uid 10001 torque && chown -R torque /app
 USER torque
 WORKDIR /app/backend
-ENV PYTHONPATH=/app/backend PYTHONUNBUFFERED=1
+ENV PYTHONPATH=/app/backend PYTHONUNBUFFERED=1 TORQUE_CONTAINER=1
 EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
   CMD python -c "import os, urllib.request as u; u.urlopen('http://127.0.0.1:%s/api/health' % os.environ.get('PORT', '8000'), timeout=4)"

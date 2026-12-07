@@ -576,6 +576,7 @@ def package_version(name: str) -> Optional[str]:
 def stack():
     """Which technologies are active right now (public: judges can check it without signing in)."""
     tuned, tuned_message = load_global_defaults()
+    in_container = bool(os.getenv("TORQUE_CONTAINER")) or Path("/.dockerenv").exists()  # set by our Dockerfile
     e = STATE["engine"]
     model = e.noshow.report() if e else None
     rows = [
@@ -604,8 +605,8 @@ def stack():
         ("React, Vite, Tailwind, vis-timeline", "manager board, mechanic and customer screens, Gantt", DIST.exists(),
          "built" if DIST.exists() else "not built: cd frontend && npx vite build"),
         ("pytest", "test suite (cd backend && pytest -q)", package_version("pytest") is not None, package_version("pytest")),
-        ("Docker", "Dockerfile, docker-compose.yml, render.yaml", Path("/.dockerenv").exists(),
-         "running in a container" if Path("/.dockerenv").exists() else "not in a container now"),
+        ("Docker", "Dockerfile, docker-compose.yml, render.yaml", in_container,
+         "running in a container" if in_container else "not in a container now"),
     ]
     return {"env": "production" if production() else "demo",
             "items": [{"name": n, "used_for": u, "active": bool(a), "detail": d} for n, u, a, d in rows]}
