@@ -1,5 +1,5 @@
 """
-User database (SQLite): customers, managers and mechanics.
+User database (SQLite or PostgreSQL, see db.py): customers, managers and mechanics.
 
 Customers sign up themselves. Managers and mechanics are only created here, by someone with access to the server:
 
@@ -17,12 +17,14 @@ import hmac
 import os
 import re
 import secrets
-import sqlite3
-import threading
 import time
 from pathlib import Path
 from typing import Optional
 
+import sqlalchemy as sa
+from sqlalchemy.exc import IntegrityError
+
+from . import db
 from .scenario import TEMPLATES
 
 SKILLS = sorted({t[0] for t in TEMPLATES.values()})
@@ -58,7 +60,8 @@ NEW_STAFF = [
 
 
 def default_path() -> str:
-    return os.getenv("TORQUE_DB", str(Path(__file__).resolve().parents[1] / "torque_demo.db"))
+    """The configured database URL (DATABASE_URL, or the TORQUE_DB SQLite file)."""
+    return db.database_url()
 
 
 def _hash(password: str, salt: bytes) -> str:
@@ -82,30 +85,20 @@ class UsernameTaken(ValueError):
 
 
 class UserDB:
-    def __init__(self, path: str, demo_password: str = "torque123", staff_password: Optional[str] = None,
+    def __init__(self, location: str, demo_password: str = "torque123", staff_password: Optional[str] = None,
                  demo: bool = True):
+        """location: a database URL or a SQLite file path."""
         self.demo = demo
-        self.lock = threading.Lock()
-        self.db = sqlite3.connect(path, check_same_thread=False)
-        self.db.row_factory = sqlite3.Row
-        self.db.execute("""
-            CREATE TABLE IF NOT EXISTS users (
-                id INTEGER PRIMARY KEY,
-                username TEXT NOT NULL UNIQUE,
-                name TEXT NOT NULL,
-                role TEXT NOT NULL CHECK (role IN ('manager', 'mechanic', 'customer')),
-                tech TEXT, job TEXT, phone TEXT, car TEXT, skills TEXT,
-                salt BLOB, pw TEXT,
-                created REAL NOT NULL)""")
-        self.db.commit()
+        self.url = db.to_url(location)
+        self.engine = db.engine_for(self.url)
         self._seed(demo_password, staff_password)
 
     def _seed(self, demo_password: str, staff_password: Optional[str]):
         for u in DEMO_USERS:
             if not self.demo:
                 # production: public demo accounts can't sign in, even if an old database still has them
-                with self.lock, self.db:
-                    self.db.execute("UPDATE users SET salt = NULL, pw = NULL WHERE username = ?", (u["username"],))
+                with self.engine.begin() as c:
+                    c.execute(db.users.update().where(db.users.c.username == u["username"]).values(salt=None, pw=None))
                 continue
             if not self.get(u["username"]):
                 self._insert(u, None)
@@ -124,32 +117,34 @@ class UserDB:
                "salt": salt, "pw": _hash(password, salt) if password else None, "created": time.time()}
         cols = ("username", "name", "role", "tech", "job", "phone", "car", "skills", "salt", "pw", "created")
         try:
-            with self.lock, self.db:
-                self.db.execute(f"INSERT INTO users ({','.join(cols)}) VALUES ({','.join('?' * len(cols))})",
-                                [row.get(c) for c in cols])
-        except sqlite3.IntegrityError:
+            with self.engine.begin() as c:
+                c.execute(db.users.insert().values({k: row.get(k) for k in cols}))
+        except IntegrityError:
             raise UsernameTaken("That username is already taken.")
 
     def _store_password(self, username: str, password: str):
         salt = secrets.token_bytes(16)
-        with self.lock, self.db:
-            self.db.execute("UPDATE users SET salt = ?, pw = ? WHERE username = ?",
-                            (salt, _hash(password, salt), username))
+        with self.engine.begin() as c:
+            c.execute(db.users.update().where(db.users.c.username == username)
+                      .values(salt=salt, pw=_hash(password, salt)))
 
     def get(self, username: Optional[str]) -> Optional[dict]:
-        with self.lock:
-            row = self.db.execute("SELECT * FROM users WHERE username = ?",
-                                  ((username or "").strip().lower(),)).fetchone()
+        with self.engine.connect() as c:
+            row = c.execute(sa.select(db.users).where(db.users.c.username == (username or "").strip().lower())
+                            ).mappings().first()
         if not row:
             return None
-        u = {k: row[k] for k in row.keys() if row[k] is not None}
+        u = {k: v for k, v in row.items() if v is not None and k != "id"}
+        if "salt" in u:
+            u["salt"] = bytes(u["salt"])  # PostgreSQL returns memoryview
         if "skills" in u:
             u["skills"] = u["skills"].split(",")
         return u
 
     def all(self) -> list[dict]:
-        with self.lock:
-            names = [r[0] for r in self.db.execute("SELECT username FROM users ORDER BY role, username")]
+        with self.engine.connect() as c:
+            names = c.execute(sa.select(db.users.c.username).order_by(db.users.c.role, db.users.c.username)).scalars()
+            names = list(names)
         return [self.get(n) for n in names]
 
     def verify(self, username: str, password: str) -> Optional[dict]:
@@ -214,19 +209,20 @@ def main():
     a = ap.parse_args()
 
     from .settings import production
-    db = UserDB(default_path(), os.getenv("TORQUE_DEMO_PASSWORD", "torque123"), os.getenv("TORQUE_STAFF_PASSWORD"),
+    accounts = UserDB(default_path(), os.getenv("TORQUE_DEMO_PASSWORD", "torque123"), os.getenv("TORQUE_STAFF_PASSWORD"),
                 demo=not production())
+    print(f"Database: {db.safe_url(db.database_url())}")
     try:
         if a.cmd == "list":
-            for u in db.all():
+            for u in accounts.all():
                 print(f"{u['role']:<9} {u['username']:<16} {u['name']:<20}"
                       f"{'' if u.get('pw') else ' (no password set)'}")
         elif a.cmd == "add":
             skills = [s.strip() for s in a.skills.split(",") if s.strip()]
-            db.create_staff(a.role, a.username, _ask_password(), a.name, skills)
+            accounts.create_staff(a.role, a.username, _ask_password(), a.name, skills)
             print(f"Added {a.role} '{a.username.lower()}'.")
         else:
-            db.set_password(a.username, _ask_password())
+            accounts.set_password(a.username, _ask_password())
             print(f"Password updated for '{a.username.lower()}'.")
     except ValueError as err:
         raise SystemExit(str(err))

@@ -37,6 +37,7 @@ from .llm import LLM
 from .scenario import build_scenario
 from .settings import MAX_AUDIO_BYTES, MAX_TEXT, cors_origins, production
 from .simulate import make_true_speed
+from .db import kind as db_kind
 from .store import Store
 from .tune import load_global_defaults, summary as tuning_summary
 from .users import DEMO_USERS, UsernameTaken, default_path
@@ -499,7 +500,8 @@ async def voice(audio: UploadFile = File(...), _u=Depends(MANAGER)):
 def health():
     return {"ok": True, "llm": LLM_CLIENT.enabled, "llm_error": LLM_CLIENT.last_error,
             "solver": "starved" if FAULTS.solver_starved else "normal", "repeatable": STATE["engine"].repeatable if STATE["engine"] else repeatable_setting(),
-            "push": "off" if FAULTS.network_down() else "on", "env": "production" if production() else "demo"}
+            "push": "off" if FAULTS.network_down() else "on", "env": "production" if production() else "demo",
+            "db": db_kind(STORE.url)}
 
 
 SOCKET_LOCK_WAIT = 2.0  # seconds; a socket skips a round rather than wait for a long solve
