@@ -1,7 +1,8 @@
 """
 Record a scripted demo day from the REAL engine, for the shareable replay page.
 
-    python -m torque.record_demo  ->  demo_recording.json
+    python -m torque.record_demo           ->  demo_recording.json
+    python -m torque.record_demo --page    ->  also refreshes demo_page/demo.json (the shareable replay page)
 """
 from __future__ import annotations
 
@@ -25,7 +26,7 @@ def record(seed: int = 7, away_text: str = "Deepa doctor ke paas gayi, ek ghanta
         pass
     p = _P()
     _, p.techs, *_ = build_scenario()
-    e = Engine(noise=True, seed=seed, true_speed=make_true_speed(random.Random(seed), p))
+    e = Engine(noise=True, seed=seed, true_speed=make_true_speed(random.Random(seed), p), repeatable=True)
     steps = []
     mark = {"log": 0, "msg": 0}
 
@@ -112,8 +113,41 @@ def record(seed: int = 7, away_text: str = "Deepa doctor ke paas gayi, ek ghanta
     return {"steps": steps, "solve_times": e.solve_times}
 
 
+PAGE_METRICS = ("tech_productivity", "bay_utilization", "waiters_on_time", "on_time_pct", "worst_lateness", "profit",
+                "last_solve_s")
+PAGE_BLOCK = ("id", "job", "customer", "car", "name", "type", "status", "start", "end", "bay", "tech", "emergency",
+              "pausable", "tools")
+PAGE_JOB = ("id", "customer", "car", "type", "status", "promised_clock", "finish_clock", "late", "no_show_risk", "rating")
+
+
+def page_data(data: dict) -> dict:
+    """The smaller format the replay page (demo_page/index.html) reads."""
+    first = data["steps"][0]
+    steps = []
+    for s in data["steps"]:
+        out = {k: s[k] for k in ("title", "story", "highlight", "clock", "now", "plan_version")}
+        out["metrics"] = {k: s["metrics"].get(k) for k in PAGE_METRICS}
+        out["blocks"] = [{k: b.get(k) for k in PAGE_BLOCK} for b in s["blocks"]]
+        out["jobs"] = [{k: j.get(k) for k in PAGE_JOB} for j in s["jobs"]]
+        out["log"] = [{"a": l["agent"], "t": l["text"]} for l in s["log"]]
+        out["msgs"] = [{k: m[k] for k in ("time", "to", "role", "text")} for m in s["messages"]]
+        for k in ("approval_needed", "quote", "why", "eod"):
+            if k in s:
+                out[k] = s[k]
+        steps.append(out)
+    return {"bays": [{"id": b["id"], "name": b["name"]} for b in first["bays"]],
+            "techs": [{"id": t["id"], "name": t["name"]} for t in first["techs"]],
+            "solve_times": data["solve_times"], "steps": steps}
+
+
 if __name__ == "__main__":
+    import sys
     out = Path(__file__).resolve().parents[1] / "demo_recording.json"
     data = record()
     out.write_text(json.dumps(data, default=str))
     print(f"{len(data['steps'])} steps recorded -> {out}; solve times {data['solve_times']}")
+    if "--page" in sys.argv:
+        page = Path(__file__).resolve().parents[2] / "demo_page" / "demo.json"
+        page.write_text(json.dumps(page_data(json.loads(json.dumps(data, default=str))), ensure_ascii=False),
+                        encoding="utf-8")
+        print(f"replay page data -> {page}")
