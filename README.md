@@ -5,6 +5,8 @@
 Torque is a multi-agent system that re-plans technician assignments and bay allocation for a car workshop in real time when parts are delayed, customers don't show up, urgent walk-ins arrive, or technicians step away.
 Claude reads messy messages (English or Hinglish). An OR-Tools CP-SAT optimizer makes every scheduling decision, so the LLM never decides who works on what.
 
+**Live demo:** https://torque-7c74.onrender.com — click **Manager**, **Mechanic** or **Customer** to sign in (demo password `torque123`), or **Show QR** to join from a phone. It runs on Render's free plan: the first visit after a quiet spell takes about a minute to wake up, and each re-plan takes a few seconds there (under 0.4 s on a laptop). The source and the backup demo are in this repository.
+
 ---
 
 ## 1. Run it

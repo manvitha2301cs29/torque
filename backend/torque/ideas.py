@@ -15,6 +15,8 @@ from typing import Optional
 from .models import clock
 
 MAX_IDEAS = 3
+CHECK_TIME_LIMIT = 0.12   # solver budget per check (a third of a normal re-plan): checks hold the workshop lock
+CHECK_DEADLINE = 20.0     # seconds for all checks together, so a slow server never freezes for minutes
 MAX_OPS_IN_PROMPT = 40
 _ids = itertools.count(1)
 
@@ -92,7 +94,13 @@ def rule_ideas(e) -> list[dict]:
     return ideas
 
 
-def check(e, idea: dict) -> dict:
+def not_checked(idea: dict) -> dict:
+    return {"id": f"I{next(_ids)}", "op": idea.get("op"), "tech": idea.get("tech"), "bay": idea.get("bay"),
+            "why": idea.get("why", "")[:200], "better": False, "possible": False, "text": f"Move {idea.get('op')}",
+            "verdict": "Not checked: the server ran out of time for more checks. Ask again in a moment."}
+
+
+def check(e, idea: dict, time_limit: float = CHECK_TIME_LIMIT) -> dict:
     """Re-solve with the idea forced and compare with the current plan (same cost the optimizer uses)."""
     op = e.ops.get(idea.get("op"))
     tech = idea.get("tech") if idea.get("tech") in e.techs else None
@@ -113,7 +121,7 @@ def check(e, idea: dict) -> dict:
         return {**out, "possible": False, "verdict": f"Rejected: {e.bays[bay].name} lacks the equipment."}
     test = copy.deepcopy(op)
     test.pinned = {"tech": tech, "bay": bay, "start": None}
-    res = e.solve(e.build_problem(override_ops={op.id: test}))
+    res = e.solve(e.build_problem(override_ops={op.id: test}, time_limit=time_limit))
     if res["status"] in ("INFEASIBLE", "MODEL_INVALID", "UNKNOWN") or op.id not in res["plan"]:
         return {**out, "possible": False, "verdict": "Rejected: no valid plan with that choice today."}
     rip = e.ripple(res["plan"])

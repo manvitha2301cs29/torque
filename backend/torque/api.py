@@ -129,6 +129,16 @@ def publish():
 
 
 AUTOPILOT = Autopilot(LOCK, reset_for_autopilot, engine, publish)
+
+
+@app.on_event("startup")
+def prepare_the_day():
+    """Build the workshop day (model training, morning plan) right after start, not on the first visitor's click:
+    on a small server that takes about a minute, and free hosting restarts after every sleep."""
+    def build():
+        with LOCK:
+            engine()
+    threading.Thread(target=build, daemon=True).start()
 DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
 
 
@@ -579,7 +589,9 @@ def ask_for_ideas(_u=Depends(MANAGER)):
         e = engine()
         if proposals is None:
             proposals = idea_box.rule_ideas(e)
-        checked = [idea_box.check(e, i) for i in proposals]
+        deadline = time.monotonic() + idea_box.CHECK_DEADLINE
+        checked = [idea_box.check(e, i) if time.monotonic() < deadline else idea_box.not_checked(i)
+                   for i in proposals]
         e.ideas = {c["id"]: c for c in checked}
         good = sum(c["better"] for c in checked)
         e.say("IDEAS", f"{len(checked)} idea(s) from {source}, each re-checked by the optimizer: {good} would lower "
