@@ -17,7 +17,7 @@ import tempfile
 from typing import Annotated, Literal, Optional
 
 from dotenv import load_dotenv
-from fastapi import Depends, FastAPI, File, HTTPException, UploadFile, WebSocket, WebSocketDisconnect
+from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
@@ -37,12 +37,13 @@ from .llm import LLM
 from .scenario import build_scenario
 from .settings import MAX_AUDIO_BYTES, MAX_TEXT, cors_origins, production
 from .simulate import make_true_speed
+from . import voice as stt
 from .db import kind as db_kind
 from .store import Store
 from .tune import load_global_defaults, summary as tuning_summary
 from .users import DEMO_USERS, UsernameTaken, default_path
 
-app = FastAPI(title="Torque — Autonomous Appointment & Dispatch Orchestrator")
+app = FastAPI(title="Torque â€” Autonomous Appointment & Dispatch Orchestrator")
 app.add_middleware(CORSMiddleware, allow_origins=cors_origins(), allow_methods=["*"], allow_headers=["*"])
 
 LOCK = threading.Lock()
@@ -74,7 +75,7 @@ def engine() -> Engine:
 
 
 def log_claude_failure():
-    engine().say("SYS", "Claude didn't answer — using built-in rules and templates for the next minute.", "warn")
+    engine().say("SYS", "Claude didn't answer â€” using built-in rules and templates for the next minute.", "warn")
 
 
 LLM_CLIENT.on_unavailable = log_claude_failure
@@ -315,16 +316,16 @@ def set_faults(body: FaultsIn, _u=Depends(MANAGER)):
             FAULTS.claude_off = LLM_CLIENT.switched_off = body.claude_off
             if not body.claude_off:
                 LLM_CLIENT.paused_until = 0.0
-            e.say("SYS", "Fault injected: Claude is off — intake, triage and replies use built-in rules and templates."
+            e.say("SYS", "Fault injected: Claude is off â€” intake, triage and replies use built-in rules and templates."
                   if body.claude_off else "Claude switched back on.", "warn" if body.claude_off else "info")
         if body.solver_starved is not None and body.solver_starved != FAULTS.solver_starved:
             FAULTS.solver_starved = e.starved = body.solver_starved
-            e.say("SYS", "Fault injected: optimizer starved (5 ms) — plans fall back to the earliest-due-date rule."
+            e.say("SYS", "Fault injected: optimizer starved (5 ms) â€” plans fall back to the earliest-due-date rule."
                   if body.solver_starved else "Optimizer back to normal.", "warn" if body.solver_starved else "info")
         if body.network_drop_seconds is not None:
             FAULTS.drop_network(body.network_drop_seconds)
             if FAULTS.network_down():
-                e.say("SYS", f"Fault injected: network drop for {FAULTS.seconds_left()} s — screens keep the last plan "
+                e.say("SYS", f"Fault injected: network drop for {FAULTS.seconds_left()} s â€” screens keep the last plan "
                              f"and queue actions.", "warn")
         return jsonable(changed())
 
@@ -465,35 +466,39 @@ def tuning(_u=Depends(MANAGER)):
     return tuning_summary()
 
 
-@app.post("/api/voice")
-async def voice(audio: UploadFile = File(...), _u=Depends(MANAGER)):
-    """Optional server-side Whisper. The dashboard uses the browser's speech recognition by default."""
-    try:
-        from faster_whisper import WhisperModel  # pip install faster-whisper
-    except Exception:
-        raise HTTPException(501, "Server-side Whisper not installed (pip install faster-whisper). "
-                                 "Use the browser microphone button instead.")
+async def transcript_of(audio: UploadFile, lang: Optional[str]) -> str:
+    """Whisper on a worker thread, so other screens keep updating while it runs."""
     data = await audio.read(MAX_AUDIO_BYTES + 1)
-    if len(data) > MAX_AUDIO_BYTES:
-        raise HTTPException(413, "Recording too long (10 MB at most)")
+    try:
+        stt.check_upload(audio.content_type, len(data))
+        return (await run_in_threadpool(stt.transcribe, data, audio.content_type, lang))[:MAX_TEXT]
+    except stt.VoiceError as err:
+        raise HTTPException(err.status, str(err))
 
-    def transcribe() -> str:
-        """Runs in a worker thread so the server keeps answering while Whisper works."""
-        with tempfile.NamedTemporaryFile(suffix=".webm", delete=False) as f:
-            f.write(data)
-        try:
-            model = WhisperModel(os.getenv("WHISPER_MODEL", "base"), compute_type="int8")
-            segs, _ = model.transcribe(f.name)
-            return " ".join(s.text for s in segs).strip()
-        finally:
-            os.unlink(f.name)
 
-    text = (await run_in_threadpool(transcribe))[:MAX_TEXT]
-    with LOCK:
-        e = engine()
-        ev = e.intake.parse(text)
-        res = e.handle(ev) if ev.get("type") != "unknown" else {"ok": False}
-        return jsonable(changed({"transcript": text, "event": ev, "outcome": res}))
+@app.post("/api/voice")
+async def voice(audio: UploadFile = File(...), lang: Optional[str] = Form(None), _u=Depends(MANAGER)):
+    """Manager: spoken message -> Agent 1 intake, like typing it."""
+    text = await transcript_of(audio, lang)
+
+    def handle() -> dict:
+        with LOCK:  # held while re-planning: never on the event loop
+            e = engine()
+            ev = e.intake.parse(text)
+            res = e.handle(ev) if ev.get("type") != "unknown" else {"ok": False}
+            return jsonable(changed({"transcript": text, "event": ev, "outcome": res}))
+    return await run_in_threadpool(handle)
+
+
+@app.post("/api/voice/mechanic")
+async def mechanic_voice(audio: UploadFile = File(...), lang: Optional[str] = Form(None),
+                         u=Depends(auth.require("mechanic"))):
+    """Mechanic: spoken message, handled exactly like a typed one ("say")."""
+    text = await transcript_of(audio, lang)
+    if not text:
+        raise HTTPException(422, "Couldn't hear anything â€” please try again.")
+    out = await run_in_threadpool(mechanic_do, "say", RoleAction(text=text, lang=lang), u)
+    return {**out, "transcript": text}
 
 
 @app.get("/api/health")
@@ -501,7 +506,7 @@ def health():
     return {"ok": True, "llm": LLM_CLIENT.enabled, "llm_error": LLM_CLIENT.last_error,
             "solver": "starved" if FAULTS.solver_starved else "normal", "repeatable": STATE["engine"].repeatable if STATE["engine"] else repeatable_setting(),
             "push": "off" if FAULTS.network_down() else "on", "env": "production" if production() else "demo",
-            "db": db_kind(STORE.url)}
+            "db": db_kind(STORE.url), "whisper": stt.available()}
 
 
 SOCKET_LOCK_WAIT = 2.0  # seconds; a socket skips a round rather than wait for a long solve
@@ -514,7 +519,7 @@ def socket_update(u: dict, last: int) -> Optional[tuple[str, int]]:
         return None
     try:
         if FAULTS.just_restored():
-            engine().say("SYS", "Connection restored — screens resynced.", "info")
+            engine().say("SYS", "Connection restored â€” screens resynced.", "info")
             STATE["version"] += 1
         if STATE["version"] == last:
             return None

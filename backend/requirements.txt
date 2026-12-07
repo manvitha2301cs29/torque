@@ -15,4 +15,4 @@ anthropic>=0.40
 python-dotenv>=1.0
 httpx>=0.27
 pytest>=8.0
-# optional, for server-side voice:  faster-whisper
+# optional server-side voice: pip install -r requirements-voice.txt

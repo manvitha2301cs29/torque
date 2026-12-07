@@ -4,6 +4,7 @@ import ChangeList from "./ChangeList.jsx";
 import FaultPanel from "./FaultPanel.jsx";
 import OfflineBanner from "./OfflineBanner.jsx";
 import { AutopilotControls, CaptionBanner } from "./Autopilot.jsx";
+import { useSpeech } from "./speech.js";
 import { api, clock, net, openLive } from "./api";
 import { Logo } from "./Login.jsx";
 
@@ -99,7 +100,6 @@ export default function App({ user, token, onLogout, embedded = false }) {
   const [tuning, setTuning] = useState(null);
   const [eod, setEod] = useState(null);
   const [whyText, setWhyText] = useState(null);
-  const [listening, setListening] = useState(false);
   const busyRef = useRef(false);
   const [showChanges, setShowChanges] = useState(false);
   const [flash, setFlash] = useState(false);
@@ -155,16 +155,12 @@ export default function App({ user, token, onLogout, embedded = false }) {
     await run(() => api.intake(msg));
   };
 
-  const mic = () => {
-    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SR) { setErr("Voice needs Chrome or Edge (Web Speech API). You can also type."); return; }
-    const r = new SR();
-    r.lang = /[\u0900-\u097F]/.test(text) ? "hi-IN" : "en-IN"; r.interimResults = false;
-    r.onstart = () => setListening(true);
-    r.onend = () => setListening(false);
-    r.onresult = (e) => { const t = e.results[0][0].transcript; setText(t); sendText(t); };
-    r.start();
-  };
+  const [listening, mic] = useSpeech(/[\u0900-\u097F]/.test(text) ? "hi" : "en",
+    (t) => { setText(t); sendText(t); }, {
+      upload: (blob, lang) => run(() => api.voice(blob, lang)),  // browsers without speech recognition
+      onError: (why) => setErr(why === "blocked" ? "Microphone blocked by the browser. You can type instead."
+        : "Voice isn't available in this browser or on this server. You can type instead."),
+    });
 
   const sel = useMemo(() => snap?.blocks.find((b) => b.id === selected), [snap, selected]);
   const notArrived = useMemo(() => (snap?.jobs || []).filter((j) => j.status === "booked" && j.type !== "internal"), [snap]);

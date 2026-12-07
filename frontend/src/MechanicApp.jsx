@@ -3,29 +3,14 @@ import { openLive, roleApi, store } from "./api";
 import { L } from "./i18n";
 import OfflineBanner from "./OfflineBanner.jsx";
 import { CaptionBanner } from "./Autopilot.jsx";
+import { useSpeech } from "./speech.js";
 
 const Icon = ({ d, size = 20, color = "currentColor" }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>
 );
 const MIC = "M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3";
 
-export function useSpeech(lang, onText) {
-  const [listening, setListening] = useState(false);
-  const start = () => {
-    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SR) { alertless("Voice needs Chrome or Edge."); return; }
-    const r = new SR();
-    r.lang = lang === "hi" ? "hi-IN" : "en-IN";
-    r.interimResults = false;
-    r.onstart = () => setListening(true);
-    r.onend = () => setListening(false);
-    r.onerror = () => setListening(false);
-    r.onresult = (e) => onText(e.results[0][0].transcript);
-    r.start();
-  };
-  return [listening, start];
-}
-function alertless(msg) { console.warn(msg); }
+export { useSpeech };
 
 export function Chat({ items }) {
   const end = useRef(null);
@@ -75,7 +60,17 @@ export default function MechanicApp({ user, token, onLogout, embedded = false })
     finally { setBusy(false); setSheet(null); }
   };
   const say = (s) => { const m = (s ?? text).trim(); if (!m) return; setText(""); act("say", { text: m }, m); };
-  const [listening, speak] = useSpeech(lang, (s) => say(s));
+  const [listening, speak] = useSpeech(lang, (s) => say(s), {
+    // no speech recognition in this browser: Whisper on the server hears it, then it's handled like "say"
+    upload: (blob, l) => {
+      setBusy(true); setErr(null);
+      return rapi.mechanicVoice(blob, l).then((r) => {
+        setChat((c) => [...c, { me: true, text: r.transcript }, ...(r.reply ? [{ me: false, text: r.reply }] : [])]);
+        setV(r.view);
+      }).finally(() => setBusy(false));
+    },
+    onError: (why) => setErr(why === "no-server-voice" || why === "unsupported" ? t.voiceMissing : why === "blocked" ? t.micBlocked : why),
+  });
 
   if (!v) return <div className="p-8 text-mut">{err ? `Can't load: ${err}` : "Loading…"}</div>;
   const cur = v.current;

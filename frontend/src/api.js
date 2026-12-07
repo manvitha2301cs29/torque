@@ -73,6 +73,20 @@ async function send(path, body, method, token) {
   return r.json();
 }
 
+// audio upload (multipart): the browser sets the Content-Type with its boundary
+async function sendAudio(path, blob, lang, token) {
+  const form = new FormData();
+  form.append("audio", blob, "voice." + (blob.type.split("/")[1] || "webm"));
+  if (lang) form.append("lang", lang === "hi" ? "hi" : "en");
+  const r = await fetch(path, { method: "POST", headers: { Authorization: `Bearer ${token}` }, body: form });
+  if (!r.ok) {
+    let msg = r.statusText;
+    try { msg = (await r.json()).detail || msg; } catch {}
+    throw Object.assign(new Error(msg), { status: r.status });
+  }
+  return r.json();
+}
+
 export const login = (username, password) => call("/api/login", { username, password }, "POST", null);
 export const signup = (account) => call("/api/signup", account, "POST", null);
 export const demoAccounts = () => call("/api/demo_accounts", null, "GET", null);
@@ -97,6 +111,7 @@ export const api = {
   tuning: () => call("/api/tuning", null, "GET"),
   faults: (change) => call("/api/faults", change),
   autopilot: (action) => call("/api/demo/autopilot", { action }),
+  voice: (blob, lang) => sendAudio("/api/voice", blob, lang, TOKEN),
 };
 
 // mechanic / customer API, bound to one token (the presenter view holds three at once)
@@ -104,6 +119,7 @@ export function roleApi(token) {
   return {
     view: () => call("/api/view", null, "GET", token),
     mechanic: (action, body) => call(`/api/mechanic/${action}`, body, "POST", token),
+    mechanicVoice: (blob, lang) => sendAudio("/api/voice/mechanic", blob, lang, token),
     customer: (action, body) => call(`/api/customer/${action}`, body, "POST", token),
   };
 }

@@ -36,7 +36,9 @@ export default function CustomerApp({ user, token, onLogout, embedded = false })
     finally { setBusy(false); }
   };
   const ask = (s) => { const m = (s ?? text).trim(); if (!m) return; setText(""); act("ask", { text: m }, m); };
-  const [listening, speak] = useSpeech(lang, (s) => ask(s));
+  const [listening, speak] = useSpeech(lang, (s) => ask(s), {
+    onError: (why) => setErr(why === "blocked" ? t.micBlocked : t.voiceMissing),
+  });
 
   if (!v) return <div className="p-8 text-mut">{err ? `Can't load: ${err}` : "Loading…"}</div>;
   if (!v.car) return (
