@@ -166,8 +166,22 @@ def benchmark(days: int = 20, policies=("torque", "flat", "fcfs", "edd"), time_l
             w += a < b
             t += a == b
         wins[p] = {"better": w, "tie": t, "worse": days - w - t}
-    return {"days": days, "summary": summary, "torque_vs": wins, "rows": rows,
-            "seconds": round(time.time() - t0, 1)}
+    return {"days": days, "summary": summary, "torque_vs": wins, "significance": significance(rows),
+            "rows": rows, "seconds": round(time.time() - t0, 1)}
+
+
+def significance(rows: list[dict]) -> dict:
+    """Torque vs each baseline on paired days: Wilcoxon signed-rank p-value and bootstrap 95% CI of the
+    mean difference (Torque minus baseline; negative day cost and positive profit favour Torque)."""
+    from .stats import paired_comparison
+    by = {(r["policy"], r["seed"]): r for r in rows}
+    seeds = sorted({r["seed"] for r in rows if r["policy"] == "torque"})
+    out = {}
+    for p in sorted({r["policy"] for r in rows} - {"torque"}):
+        paired = [s for s in seeds if (p, s) in by]
+        out[p] = {k: paired_comparison([by["torque", s][k] for s in paired], [by[p, s][k] for s in paired])
+                  for k in ("day_cost", "profit")}
+    return out
 
 
 if __name__ == "__main__":
@@ -184,3 +198,4 @@ if __name__ == "__main__":
         json.dump(res, open(a.out, "w"), indent=1, default=str)
         print(json.dumps(res["summary"], indent=1))
         print(json.dumps(res["torque_vs"], indent=1))
+        print(json.dumps(res["significance"], indent=1))

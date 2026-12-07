@@ -341,7 +341,8 @@ def _solve(P: Problem, use_freeze: bool, hint: Optional[dict] = None) -> dict:
             l2_terms += [int(round(w * 10)) * a, int(round(w * 30)) * b, int(round(w * 80)) * c]
         if P.mode != "flat":
             # risk-aware: keep a safety margin before the promised time (real jobs often run long)
-            buf = 30 if j["type"] in ("waiter", "fleet") else 15
+            # waiting and fleet customers are the risky promises: keep at least the P80 − P50 spread of their work
+            buf = max(30, j.get("margin", 0)) if j["type"] in ("waiter", "fleet") else 15
             short = m.NewIntVar(0, buf, f"mg_{jid}")
             # soft: lateness itself (a+b+c) can absorb the rest, so being late is never forbidden
             m.Add(short + a + b + c >= end_j + buf - j["promised"])

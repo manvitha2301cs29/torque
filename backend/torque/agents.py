@@ -14,7 +14,6 @@ Agent 2 (Orchestrator), Agent 7 (Optimizer) and Agent 8a (Guardian) are in engin
 from __future__ import annotations
 
 import copy
-import math
 import random
 import re
 from collections import Counter, defaultdict
@@ -186,6 +185,34 @@ class TechnicianAgent:
 
     def __init__(self, engine):
         self.e = engine
+
+    def estimate(self, tid: str, skill: str) -> dict:
+        """P50/P80 of actual ÷ standard time for this technician and skill (log-normal fit or network prior)."""
+        from .stats import job_time_quantiles
+        ratios = [d["actual"] / d["base"] for d in self.e.feedback["durations"]
+                  if d["tech"] == tid and d["skill"] == skill and d["base"] > 0]
+        return job_time_quantiles(ratios, self.e.techs[tid].factor(skill))
+
+    def observe(self, tid: str, skill: str):
+        """After a job finishes: plan the rest of today with the fitted P50 once there is enough data."""
+        est = self.estimate(tid, skill)
+        if est["source"] == "local":
+            p50 = min(2.0, max(0.5, est["p50"]))
+            t = self.e.techs[tid]
+            if abs(p50 - t.plan_factor(skill)) >= 0.05 and not self.e.sim:
+                self.e.say("A3", f"{t.name} {skill}: {est['n']} jobs timed today — planning at P50 ×{p50:.2f} "
+                                 f"(P80 ×{est['p80']:.2f}).", "learn")
+            t.planned[skill] = p50
+
+    def spread(self, skill: str) -> float:
+        """P80 − P50 (as a share of standard time), averaged over technicians with this skill."""
+        vals = [e["p80"] - e["p50"] for e in (self.estimate(t.id, skill) for t in self.e.techs.values()
+                                              if skill in t.skills)]
+        return sum(vals) / len(vals) if vals else 0.0
+
+    def estimates_view(self, tid: str) -> dict:
+        return {s: {k: (round(v, 2) if isinstance(v, float) else v) for k, v in self.estimate(tid, s).items()}
+                for s in sorted(self.e.techs[tid].skills)}
 
     def away(self, tid: Optional[str], minutes: int, reason: str) -> dict:
         if not tid:
@@ -437,8 +464,15 @@ DEFAULT_WALKIN_RATE = {9: 0.3, 10: 0.9, 11: 0.8, 12: 0.5, 13: 0.4, 14: 0.6, 15: 
 
 class TriageAgent:
     def __init__(self, engine):
+        from .stats import WalkInForecast
         self.e = engine
-        self.rate = dict(DEFAULT_WALKIN_RATE)
+        self.forecast = WalkInForecast(DEFAULT_WALKIN_RATE)
+        self.rate = self.forecast.rates()  # posterior mean walk-ins per hour
+
+    def learn_day(self, counts: dict[int, int]):
+        """End of day: Gamma–Poisson update with today's walk-ins per hour (zero counts count too)."""
+        self.forecast.observe_day(counts)
+        self.rate = self.forecast.rates()
 
     def classify(self, desc: str) -> tuple[str, bool, str]:
         from .lang import normalize
@@ -460,8 +494,8 @@ class TriageAgent:
 
     def forecast_buffer(self):
         hours = []
-        for h, lam in sorted(self.rate.items()):
-            p = 1 - math.exp(-lam)
+        for h in sorted(self.rate):
+            p = self.forecast.chance(h)
             if p >= 0.45:
                 hours.append(f"{h % 12 or 12}{'am' if h < 12 else 'pm'} ({round(100 * p)}%)")
         self.e.say("A6", f"Walk-in forecast (Poisson, from history): highest chance at {', '.join(hours)}. "
@@ -469,7 +503,7 @@ class TriageAgent:
 
     def buffer_window(self):
         """First block of consecutive hours with >= 50% walk-in chance, as minutes after 9:00."""
-        hot = [h for h, lam in sorted(self.rate.items()) if 1 - math.exp(-lam) >= 0.5]
+        hot = [h for h in sorted(self.rate) if self.forecast.chance(h) >= 0.5]
         if not hot:
             return None
         start = hot[0]
@@ -480,9 +514,11 @@ class TriageAgent:
 
     def buffer_view(self) -> list[dict]:
         out = []
-        for h, lam in sorted(self.rate.items()):
+        for h in sorted(self.rate):
+            lo, hi = self.forecast.chance_interval(h)
             out.append({"hour": h, "label": f"{h % 12 or 12}{'am' if h < 12 else 'pm'}",
-                        "p": round(1 - math.exp(-lam), 2)})
+                        "p": round(self.forecast.chance(h), 2), "p_low": round(lo, 2), "p_high": round(hi, 2),
+                        "rate": round(self.rate[h], 3)})
         return out
 
     def _pausable_running(self, needs_lift: bool):
@@ -562,7 +598,7 @@ class TriageAgent:
         rest = copy.deepcopy(op)
         rest.id = f"{op.id}r{next(self.e._ids)}"
         rest.status, rest.name = "waiting", f"{op.name} (continue)"
-        rest.base_duration = int(round(remaining / self.e.techs[op.actual_tech].factor(op.skill)))
+        rest.base_duration = int(round(remaining / self.e.techs[op.actual_tech].plan_factor(op.skill)))
         rest.ready, rest.preds, rest.parts_reserved = self.e.now, [], True
         rest.actual_start = rest.actual_end = rest.actual_bay = rest.actual_tech = None
         rest.preferred_tech = None
@@ -757,12 +793,10 @@ class FeedbackRouterAgent:
                                  f"{r.get('total', '?')} bookings (booking features only)",
                        "live": True})
         # ---- Agent 6: walk-in rate per hour (Poisson, exponential smoothing)
-        if e.feedback["walkins"]:
-            cnt = Counter(w["hour"] for w in e.feedback["walkins"])
-            for h in e.triage.rate:
-                e.triage.rate[h] = round(0.8 * e.triage.rate[h] + 0.2 * cnt.get(h, 0), 3)
-            report.append({"agent": "6 · Walk-in triage", "signal": f"{len(e.feedback['walkins'])} walk-in(s)",
-                           "update": "hourly walk-in forecast updated", "live": True})
+        # a day without walk-ins is evidence too, so the forecast is updated every day
+        e.triage.learn_day(Counter(w["hour"] for w in e.feedback["walkins"]))
+        report.append({"agent": "6 · Walk-in triage", "signal": f"{len(e.feedback['walkins'])} walk-in(s)",
+                       "update": "hourly forecast updated (Gamma–Poisson posterior)", "live": True})
         # ---- Agent 4: parts sources used
         if e.feedback["parts_eta"]:
             report.append({"agent": "4 · Parts", "signal": f"{len(e.feedback['parts_eta'])} parts delay(s)",

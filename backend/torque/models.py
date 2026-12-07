@@ -43,8 +43,14 @@ class Technician:
     # personal speed factor per skill (1.0 = standard time). Learned from finished work.
     speed: dict[str, float] = field(default_factory=dict)
 
+    # today's P50 (actual ÷ standard time) per skill, once enough jobs were timed today
+    planned: dict[str, float] = field(default_factory=dict)
+
     def factor(self, skill: str) -> float:
         return self.speed.get(skill, 1.0)
+
+    def plan_factor(self, skill: str) -> float:
+        return self.planned.get(skill, self.factor(skill))
 
 
 @dataclass

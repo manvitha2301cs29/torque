@@ -124,7 +124,7 @@ class Engine:
 
     # ------------------------------------------------------------------ helpers
     def op_duration(self, op: Operation, tech_id: str) -> int:
-        return max(5, int(round(op.base_duration * self.techs[tech_id].factor(op.skill))))
+        return max(5, int(round(op.base_duration * self.techs[tech_id].plan_factor(op.skill))))
 
     def job_ops(self, jid: str) -> list[Operation]:
         return [self.ops[o] for o in self.jobs[jid].ops if o in self.ops]
@@ -213,10 +213,13 @@ class Engine:
                     known = max(known, o.actual_end)
                 elif o.status == "running":
                     known = max(known, self.run_end.get(o.id, self.now))
+            # P80 − P50 of the work still to do: the safety margin the optimizer keeps for risky customers
+            margin = sum(self.technician.spread(o.skill) * o.base_duration for o in waiting if o.job_id == j.id)
             jinfo[j.id] = {"promised": j.promised, "type": j.customer_type, "sla": j.sla_penalty,
-                           "emergency": j.emergency, "arrival": j.arrival, "value": j.value, "known_end": known}
+                           "emergency": j.emergency, "arrival": j.arrival, "value": j.value, "known_end": known,
+                           "margin": int(round(margin))}
         self._shift_lunches(running)
-        techs = [{"id": t.id, "skills": t.skills, "blocks": self.tech_blocks(t.id), "factor": t.speed}
+        techs = [{"id": t.id, "skills": t.skills, "blocks": self.tech_blocks(t.id), "factor": {**t.speed, **t.planned}}
                  for t in self.techs.values()]
         bays = [{"id": b.id, "equipment": b.equipment, "kind": b.kind} for b in self.bays.values()]
         tools = {k: v.count for k, v in self.tools.items()}
@@ -457,14 +460,12 @@ class Engine:
         op.actual_start = self.now
         op.actual_bay = a.get("bay")
         op.actual_tech = a["tech"]
-        planned = a["end"] - a["start"]
-        dur = planned
+        dur = a["end"] - a["start"]
         if self.sim or self.noise:
             true = self.true_speed.get((a["tech"], op.skill), self.techs[a["tech"]].factor(op.skill))
-            factor = self.techs[a["tech"]].factor(op.skill)
             # tied to the car and step, not to start order, so every method faces the same job times
             noise = random.Random(f"{self.seed}|{self.jobs[op.job_id].customer}|{op.name}").uniform(0.9, 1.15)
-            dur = max(5, int(round(planned * true / factor * noise)))
+            dur = max(5, int(round(op.base_duration * true * noise)))  # reality doesn't depend on the plan
         self.run_end[op.id] = self.now + dur
         if not op.parts_reserved:
             for pt in op.parts:
@@ -488,6 +489,8 @@ class Engine:
         self.say("GATE", txt, "exec")
         self.feedback["durations"].append({"tech": op.actual_tech, "skill": op.skill, "base": op.base_duration,
                                            "actual": op.actual_end - op.actual_start})
+        if op.actual_end > op.actual_start:
+            self.technician.observe(op.actual_tech, op.skill)
         planned = self.plan.get(op.id)
         if all(self.ops[o].status in ("done", "cancelled") for o in j.ops):
             j.status = "done"
@@ -682,7 +685,7 @@ class Engine:
         rest = copy.deepcopy(op)
         rest.id, rest.status = rid, "waiting"
         rest.name = f"{op.name} (continue)"
-        rest.base_duration = int(round(remaining / self.techs[op.actual_tech].factor(op.skill)))
+        rest.base_duration = int(round(remaining / self.techs[op.actual_tech].plan_factor(op.skill)))
         rest.ready = ready if ready is not None else self.now
         rest.preds, rest.actual_start = [], None
         rest.actual_end = rest.actual_bay = rest.actual_tech = None
@@ -899,7 +902,8 @@ class Engine:
             "techs": [{"id": t.id, "name": t.name, "skills": sorted(t.skills), "lunch": t.lunch,
                        "away": [{"start": s, "end": e, "reason": r} for s, e, r in t.away],
                        "available": self.tech_available_now(t.id),
-                       "speed": {k: round(v, 2) for k, v in t.speed.items()}} for t in self.techs.values()],
+                       "speed": {k: round(v, 2) for k, v in t.speed.items()},
+                       "estimates": self.technician.estimates_view(t.id)} for t in self.techs.values()],
             "tools": [{"id": k, "name": v.name, "count": v.count,
                        "in_use": sum(1 for o in self.ops.values() if o.status == "running" and k in o.tools)}
                       for k, v in self.tools.items()],
