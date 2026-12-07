@@ -72,9 +72,11 @@ cd frontend && npm install && npm run dev        # http://localhost:5173 (proxie
 ### Tests, benchmark, demo recording
 ```bash
 cd backend
-PYTHONPATH=. pytest -q                                   # 102 tests
+PYTHONPATH=. pytest -q                                   # 104 tests
 TORQUE_REPEATABLE=1 PYTHONPATH=. python -m torque.simulate --days 90 --out benchmark_results.json
 PYTHONPATH=. python -m torque.tune --trials 40 --days 8      # Optuna, writes tuned_weights.json
+PYTHONPATH=. python -m torque.impact                         # rupees per day / year from the benchmark
+PYTHONPATH=. python -m torque.stress --sizes 8 20 40 80      # bigger days: speed and quality
 PYTHONPATH=. python -m torque.record_demo                # writes demo_recording.json for the replay page
 ```
 
@@ -188,6 +190,8 @@ What this supports:
 - **Against earliest due date:** **19% more profit** (clear), because Torque finishes more cars (8.1 vs 7.6). The 8% lower penalty cost is **not** statistically significant. EDD delivers more cars on time overall (80% vs 76%).
 - **Against the old flat scoring:** far more waiting customers on time (82% vs 59%). The lower cost is borderline (the bootstrap interval excludes zero but the Wilcoxon test doesn't: p = 0.12), and the profit difference is not significant. Earlier runs with the parallel solver favoured flat scoring on cost, so treat this comparison as solver-dependent.
 - **Speed** (13th-gen i7 laptop, repeatable mode): morning plan about 0.17 s; slowest Torque solve in the benchmark 0.25 s.
+- **Impact in rupees** (`python -m torque.impact`, simulated, 300 working days): against earliest due date, about **₹5,749 more profit per day** (95% CI ₹2,855–₹8,696), roughly **₹17 lakh a year per workshop** or ₹1.7 crore across 10 workshops. Against first come first served about ₹9,165 more per day (₹27.5 lakh a year). These multiply simulated days by assumptions; they are not measurements. The dashboard's Benchmark tab shows the table.
+- **Scale** (`python -m torque.stress --sizes 8 20 40 80 --runs 5`, bigger generated days, laptop). Re-plan after a disruption, median / 95th percentile: 8 cars 0.14 / 0.21 s, 20 cars 1.1 / 2.6 s, 40 cars 4.0 / 5.2 s, 80 cars 4.4 / 6.8 s. **The "under 0.4 s" claim holds only for the 8-car day.** Plan quality, with a 2 s budget for the morning plan ("adaptive"): better than the earliest-due-date rule at 20 cars (₹0 vs ₹892 lateness cost) and 40 cars (₹5,164 vs ₹9,458), but **worse at 80 cars** (₹75,400 vs ₹25,186). Bigger workshops would need a longer solve budget or splitting the day by bay groups.
 - **Optuna tuning did not help yet.** 40 trials on 8 training days cut the training-day cost from ₹24,323 to ₹10,988, but on 8 held-out days it was worse (₹30,641 vs ₹28,405 with the defaults). That is overfitting, so the app keeps the built-in weights (`backend/tuned_weights.json`, shown under *End-of-day learning*).
 - **No-show model:** on our synthetic booking history, logistic regression cross-validates slightly better than XGBoost (AUC 0.75 vs 0.72), as expected since that history is generated from a logistic formula. XGBoost is the default as planned; switch with `TORQUE_NOSHOW_MODEL=logreg`.
 
@@ -198,7 +202,7 @@ What this supports:
 backend/torque/   models, scenario, optimizer, baselines, engine, agents, llm, simulate, store, api, record_demo,
                   auth (sign-in), roles (mechanic/customer views), lang (language detection + replies),
                   users (accounts), db (SQLAlchemy tables), speed (Windows throttling opt-out),
-                  noshow_model (XGBoost), stats (SciPy), tune (Optuna), voice (Whisper), whatsapp (Twilio), settings, changes (previous plan vs new), faults (demo switches), autopilot (scripted demo), record_video
+                  noshow_model (XGBoost), stats (SciPy), tune (Optuna), impact, stress, voice (Whisper), whatsapp (Twilio), settings, changes (previous plan vs new), faults (demo switches), autopilot (scripted demo), record_video
 backend/tests/    pytest suite
 frontend/src/     Login, App (manager), MechanicApp, CustomerApp, Presenter, Gantt, ChangeList, FaultPanel, OfflineBanner, Autopilot, speech, i18n
 demo_page/        hosted replay page (index.html + demo.json)

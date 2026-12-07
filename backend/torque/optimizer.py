@@ -387,7 +387,7 @@ def _solve(P: Problem, use_freeze: bool, hint: Optional[dict] = None) -> dict:
             loads.setdefault(tid, []).append(v["durs"][tid] * yv)
     worker_loads = []
     for tid, terms in loads.items():
-        if tid == "manoj":
+        if set(tech_by_id[tid]["skills"]) == {"wash"}:  # valets: not part of the technicians' workload balance
             continue
         lv = m.NewIntVar(0, 10 * BIG, f"load_{tid}")
         m.Add(lv == sum(terms))

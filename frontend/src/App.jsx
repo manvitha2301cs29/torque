@@ -595,6 +595,72 @@ function Benchmark({ bench }) {
           return <tr key={key} className="border-t border-slate-100"><td className="py-1">{label}</td>{Object.entries(s).map(([k, v]) => <td key={k} className={v[key] === best ? "font-bold text-teal" : ""}>{f(v[key])}</td>)}</tr>;
         })}</tbody>
       </table>
+      {bench.impact && <Impact impact={bench.impact} />}
+      {bench.stress && <Scale stress={bench.stress} />}
+    </div>
+  );
+}
+
+// Benchmark differences in rupees, per day and per year (python -m torque.impact)
+function Impact({ impact }) {
+  const rs = (x) => `${x < 0 ? "−" : ""}₹${Math.abs(Math.round(x)).toLocaleString("en-IN")}`;
+  const big = (x) => Math.abs(x) >= 1e7 ? `₹${(x / 1e7).toFixed(2)} cr` : `₹${(x / 1e5).toFixed(1)} lakh`;
+  const ws = impact.assumptions.workshops;
+  return (
+    <div className="mt-4 pt-3 border-t border-slate-200">
+      <div className="font-semibold text-slate-700">Impact in rupees</div>
+      <div className="text-[11px] text-cred font-semibold mb-1">{impact.label} · {impact.assumptions.working_days_per_year} working days a year</div>
+      <table className="w-full">
+        <thead className="text-slate-500 text-left"><tr><th>Torque vs</th><th>Extra profit / day (95% CI)</th><th>Penalty saved / day</th>{ws.map((w) => <th key={w}>Per year, {w} shop{w > 1 ? "s" : ""}</th>)}</tr></thead>
+        <tbody>{Object.values(impact.vs).map((v) => (
+          <tr key={v.name} className="border-t border-slate-100">
+            <td className="py-1">{v.name}</td>
+            <td><b>{rs(v.profit.per_day)}</b> <span className="text-slate-400">({rs(v.profit.ci95[0])} to {rs(v.profit.ci95[1])})</span></td>
+            <td>{rs(v.day_cost.per_day)} <span className="text-slate-400">({rs(v.day_cost.ci95[0])} to {rs(v.day_cost.ci95[1])})</span></td>
+            {ws.map((w) => <td key={w}>{big(v.per_year[w].profit)}</td>)}
+          </tr>
+        ))}</tbody>
+      </table>
+    </div>
+  );
+}
+
+// Re-plan time against the number of cars, with the 0.4 s line (python -m torque.stress)
+function Scale({ stress }) {
+  const modes = ["standard", "adaptive"].filter((m) => stress[m]);
+  const sizes = Object.keys(stress[modes[0]]).map(Number).sort((a, b) => a - b);
+  const W = 420, H = 150, pad = 30;
+  const top = Math.max(0.5, ...modes.flatMap((m) => sizes.map((n) => stress[m][n].replan_s_p95 || 0)));
+  const x = (i) => pad + (i * (W - pad - 30)) / Math.max(1, sizes.length - 1);
+  const y = (v) => H - 20 - (v / top) * (H - 30);
+  const color = { standard: "#6b6b66", adaptive: "#ff4a1c" };
+  return (
+    <div className="mt-4 pt-3 border-t border-slate-200">
+      <div className="font-semibold text-slate-700">Scale: time to re-plan after a disruption</div>
+      <div className="text-[11px] text-slate-500 mb-1">{stress.note} Line = median, dot = 95th percentile.</div>
+      <div className="flex gap-4 items-start flex-wrap">
+        <svg width={W} height={H} role="img" aria-label="Re-plan time by number of cars">
+          <line x1={pad} x2={W - 10} y1={y(0.4)} y2={y(0.4)} stroke="#c4320d" strokeDasharray="4 3" />
+          <text x={W - 12} y={y(0.4) - 3} fontSize="10" textAnchor="end" fill="#c4320d">0.4 s</text>
+          {sizes.map((n, i) => <text key={n} x={x(i)} y={H - 5} fontSize="10" textAnchor="middle" fill="#5d5d58">{n} cars</text>)}
+          <text x={4} y={12} fontSize="10" fill="#5d5d58">{top.toFixed(1)} s</text>
+          {modes.map((m) => (
+            <g key={m}>
+              <polyline fill="none" stroke={color[m]} strokeWidth="2" points={sizes.map((n, i) => `${x(i)},${y(stress[m][n].replan_s_median)}`).join(" ")} />
+              {sizes.map((n, i) => <circle key={n} cx={x(i)} cy={y(stress[m][n].replan_s_p95)} r="3" fill={color[m]} />)}
+            </g>
+          ))}
+        </svg>
+        <table className="text-[11.5px]">
+          <thead className="text-slate-500 text-left"><tr><th className="pr-3">Cars</th>{modes.map((m) => <th key={m} className="pr-3">{m === "adaptive" ? "Adaptive" : "Standard"}: cost vs EDD rule</th>)}</tr></thead>
+          <tbody>{sizes.map((n) => (
+            <tr key={n} className="border-t border-slate-100"><td className="pr-3">{n} ({stress[modes[0]][n].ops} jobs)</td>
+              {modes.map((m) => { const s = stress[m][n]; return <td key={m} className={`pr-3 ${s.lateness_cost > s.edd_lateness_cost ? "text-cred" : ""}`}>₹{s.lateness_cost.toLocaleString("en-IN")} vs ₹{s.edd_lateness_cost.toLocaleString("en-IN")}</td>; })}
+            </tr>
+          ))}</tbody>
+        </table>
+      </div>
+      <div className="text-[10.5px] text-slate-400 mt-1"><span style={{ color: color.standard }}>■</span> standard (0.35 s for every plan) · <span style={{ color: color.adaptive }}>■</span> adaptive (2 s for the morning plan)</div>
     </div>
   );
 }

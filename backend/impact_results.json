@@ -1,0 +1,201 @@
+{
+ "simulated_days": 90,
+ "assumptions": {
+  "working_days_per_year": 300,
+  "workshops": [
+   1,
+   10,
+   50
+  ]
+ },
+ "label": "Simulated over 90 days — not measured at a real workshop",
+ "vs": {
+  "edd": {
+   "name": "Earliest due date (rule)",
+   "days": 90,
+   "day_cost": {
+    "label": "Penalty cost saved per day (₹)",
+    "per_day": 1092.0,
+    "ci95": [
+     -858.71,
+     3138.01
+    ]
+   },
+   "profit": {
+    "label": "Extra profit per day (₹)",
+    "per_day": 5748.94,
+    "ci95": [
+     2855.49,
+     8696.34
+    ]
+   },
+   "cars_done": {
+    "label": "Extra cars finished per day",
+    "per_day": 0.42,
+    "ci95": [
+     0.23,
+     0.61
+    ]
+   },
+   "waiters_on_time_pct": {
+    "label": "Waiting customers on time (percentage points)",
+    "per_day": -0.82,
+    "ci95": [
+     -4.01,
+     2.35
+    ]
+   },
+   "per_year": {
+    "1": {
+     "profit": 1724682,
+     "profit_ci95": [
+      856647,
+      2608902
+     ],
+     "penalty_saved": 327600
+    },
+    "10": {
+     "profit": 17246820,
+     "profit_ci95": [
+      8566470,
+      26089020
+     ],
+     "penalty_saved": 3276000
+    },
+    "50": {
+     "profit": 86234100,
+     "profit_ci95": [
+      42832350,
+      130445100
+     ],
+     "penalty_saved": 16380000
+    }
+   }
+  },
+  "fcfs": {
+   "name": "First come first served",
+   "days": 90,
+   "day_cost": {
+    "label": "Penalty cost saved per day (₹)",
+    "per_day": 5500.0,
+    "ci95": [
+     2464.96,
+     8376.69
+    ]
+   },
+   "profit": {
+    "label": "Extra profit per day (₹)",
+    "per_day": 9164.72,
+    "ci95": [
+     5398.57,
+     12691.74
+    ]
+   },
+   "cars_done": {
+    "label": "Extra cars finished per day",
+    "per_day": 0.6,
+    "ci95": [
+     0.39,
+     0.81
+    ]
+   },
+   "waiters_on_time_pct": {
+    "label": "Waiting customers on time (percentage points)",
+    "per_day": 20.66,
+    "ci95": [
+     16.45,
+     24.77
+    ]
+   },
+   "per_year": {
+    "1": {
+     "profit": 2749416,
+     "profit_ci95": [
+      1619571,
+      3807522
+     ],
+     "penalty_saved": 1650000
+    },
+    "10": {
+     "profit": 27494160,
+     "profit_ci95": [
+      16195710,
+      38075220
+     ],
+     "penalty_saved": 16500000
+    },
+    "50": {
+     "profit": 137470800,
+     "profit_ci95": [
+      80978550,
+      190376100
+     ],
+     "penalty_saved": 82500000
+    }
+   }
+  },
+  "flat": {
+   "name": "Old flat scoring",
+   "days": 90,
+   "day_cost": {
+    "label": "Penalty cost saved per day (₹)",
+    "per_day": 4280.56,
+    "ci95": [
+     1117.88,
+     7833.07
+    ]
+   },
+   "profit": {
+    "label": "Extra profit per day (₹)",
+    "per_day": 2076.94,
+    "ci95": [
+     -1383.86,
+     5885.06
+    ]
+   },
+   "cars_done": {
+    "label": "Extra cars finished per day",
+    "per_day": -0.33,
+    "ci95": [
+     -0.49,
+     -0.19
+    ]
+   },
+   "waiters_on_time_pct": {
+    "label": "Waiting customers on time (percentage points)",
+    "per_day": 23.02,
+    "ci95": [
+     18.75,
+     27.25
+    ]
+   },
+   "per_year": {
+    "1": {
+     "profit": 623082,
+     "profit_ci95": [
+      -415158,
+      1765518
+     ],
+     "penalty_saved": 1284168
+    },
+    "10": {
+     "profit": 6230820,
+     "profit_ci95": [
+      -4151580,
+      17655180
+     ],
+     "penalty_saved": 12841680
+    },
+    "50": {
+     "profit": 31154100,
+     "profit_ci95": [
+      -20757900,
+      88275900
+     ],
+     "penalty_saved": 64208400
+    }
+   }
+  }
+ },
+ "markdown": "*Simulated over 90 days — not measured at a real workshop. 300 working days a year.*\n\n| Torque vs | Extra profit / day (95% CI) | Penalty saved / day (95% CI) | Extra cars / day | Extra profit / year, 1 workshop | Extra profit / year, 10 workshops | Extra profit / year, 50 workshops |\n|---|---|---|---|---|---|---|\n| Earliest due date (rule) | ₹5,749 (₹2,855 to ₹8,696) | ₹1,092 (−₹859 to ₹3,138) | +0.42 | ₹17.2 lakh | ₹1.72 crore | ₹8.62 crore |\n| First come first served | ₹9,165 (₹5,399 to ₹12,692) | ₹5,500 (₹2,465 to ₹8,377) | +0.60 | ₹27.5 lakh | ₹2.75 crore | ₹13.75 crore |\n| Old flat scoring | ₹2,077 (−₹1,384 to ₹5,885) | ₹4,281 (₹1,118 to ₹7,833) | -0.33 | ₹6.2 lakh | ₹62.3 lakh | ₹3.12 crore |"
+}

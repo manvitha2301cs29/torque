@@ -39,9 +39,10 @@ class Engine:
     def __init__(self, policy: str = "torque", llm=None, sim: bool = False, seed: int = 0,
                  time_limit: float = 0.35, store=None, network_priors: Optional[dict] = None,
                  config: Optional[dict] = None, true_speed: Optional[dict] = None, noise: bool = False,
-                 extra_techs: Optional[list] = None, repeatable: Optional[bool] = None, starved: bool = False):
+                 extra_techs: Optional[list] = None, repeatable: Optional[bool] = None, starved: bool = False,
+                 scenario: Optional[tuple] = None):
         (self.bays, self.techs, self.tools, self.parts, self.branches,
-         self.jobs, self.ops, self.tomorrow) = build_scenario()
+         self.jobs, self.ops, self.tomorrow) = scenario or build_scenario()  # scenario: bigger test days
         for t in extra_techs or []:
             if t["tech"] not in self.techs:
                 self.add_technician(t["tech"], t["name"], t["skills"])
@@ -812,7 +813,7 @@ class Engine:
     # ------------------------------------------------------------------ metrics + snapshot
     def metrics(self) -> dict:
         proj = self.projected_finish(self.plan)
-        work_min = {t: 0 for t in self.techs if t != "manoj"}
+        work_min = {t: 0 for t, x in self.techs.items() if x.skills != {"wash"}}  # valets aren't technicians
         bay_min = {b: 0 for b in self.bays if self.bays[b].kind == "service"}
         for o in self.ops.values():
             if o.status == "cancelled":

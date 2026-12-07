@@ -469,8 +469,14 @@ def benchmark(_u=Depends(MANAGER)):
     p = Path(__file__).resolve().parents[1] / "benchmark_results.json"
     if not p.exists():
         raise HTTPException(404, "run: python -m torque.simulate --days 30")
-    r = json.loads(p.read_text())
+    r = json.loads(p.read_text(encoding="utf-8"))
     r.pop("rows", None)
+    folder = p.parent
+    if (folder / "impact_results.json").exists():  # python -m torque.impact
+        r["impact"] = json.loads((folder / "impact_results.json").read_text(encoding="utf-8"))
+    if (folder / "stress_results.json").exists():  # python -m torque.stress
+        stress = json.loads((folder / "stress_results.json").read_text(encoding="utf-8"))
+        r["stress"] = {k: v["summary"] if isinstance(v, dict) else v for k, v in stress.items()}
     return r
 
 
