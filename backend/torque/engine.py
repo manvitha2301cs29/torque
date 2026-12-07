@@ -27,7 +27,7 @@ AGENT_NAMES = {
     "A1": "1 · Intake", "A2": "2 · Orchestrator", "A3": "3 · Technician", "A4": "4 · Parts",
     "A5": "5 · No-show", "A6": "6 · Walk-in triage", "A7": "7 · Optimizer", "A8a": "8a · Guardian",
     "A8b": "8b · Communicator", "A9": "9 · Feedback Router", "GATE": "Readiness gate", "WD": "Deadlock watchdog",
-    "SYS": "System",
+    "SYS": "System", "DMS": "Dealer system",
 }
 
 
@@ -223,7 +223,13 @@ class Engine:
                            "emergency": j.emergency, "arrival": j.arrival, "value": j.value, "known_end": known,
                            "margin": int(round(margin))}
         self._shift_lunches(running)
-        techs = [{"id": t.id, "skills": t.skills, "blocks": self.tech_blocks(t.id), "factor": {**t.speed, **t.planned}}
+        worked = {}  # minutes each technician has already done today (finished or running work)
+        for o in self.ops.values():
+            if o.status in ("done", "running") and o.actual_tech and o.actual_start is not None:
+                end = o.actual_end if o.status == "done" else self.run_end.get(o.id, self.now)
+                worked[o.actual_tech] = worked.get(o.actual_tech, 0) + max(0, (end or 0) - o.actual_start)
+        techs = [{"id": t.id, "skills": t.skills, "blocks": self.tech_blocks(t.id), "factor": {**t.speed, **t.planned},
+                  "worked": worked.get(t.id, 0)}
                  for t in self.techs.values()]
         bays = [{"id": b.id, "equipment": b.equipment, "kind": b.kind} for b in self.bays.values()]
         tools = {k: v.count for k, v in self.tools.items()}
@@ -349,6 +355,9 @@ class Engine:
         if res["status"] in ("INFEASIBLE", "MODEL_INVALID", "UNKNOWN"):
             self.say("A7", f"No valid plan found ({res['status']}). Keeping the current plan.", "warn")
             return {"committed": False, "result": res}
+        if res.get("kept_rule_plan"):
+            self.say("A7", "Optimizer ran out of time before beating the earliest-due-date plan, so that plan is "
+                           "kept (never worse than the rule).", "info")
         self.say("A7", f"{reason}: re-planned {n_ops} waiting operations across "
                        f"{len(set(o.job for o in P.ops))} cars in {res.get('seconds', 0):.2f} s "
                        f"({res['status'].lower()}).", "plan",

@@ -25,6 +25,18 @@ def _tool_ok(uses: list[tuple[int, int]], s: int, e: int, cap: int) -> bool:
     return True
 
 
+def fixed_slot(op, P: Problem) -> dict:
+    """A manager pin, or the frozen slot of work starting within 15 minutes, under the same conditions as the
+    optimizer, so the rule plan never moves a job a mechanic is about to start."""
+    if op.pin:
+        return op.pin
+    fz = op.freeze
+    if fz and fz["start"] >= op.earliest and fz.get("tech") in {t["id"] for t in eligible_techs(op, P.techs)} \
+            and (not op.needs_bay or fz.get("bay") in eligible_bays(op, P.bays)):
+        return fz
+    return {}
+
+
 def greedy(P: Problem, rule: str = "fcfs", filler_due: int | None = None) -> dict:
     """filler_due: (warm-start use only) give internal filler work a target time so the
     elastic buffer window gets pausable work; the baselines themselves never use it."""
@@ -40,11 +52,12 @@ def greedy(P: Problem, rule: str = "fcfs", filler_due: int | None = None) -> dic
             tool_use.setdefault(tl, []).append((r["start"], r["end"]))
         car_busy.setdefault(r["job"], []).append((r["start"], r["end"]))
 
-    # manager pins are hard rules: reserve their slots first so nothing else takes them
+    # manager pins and frozen slots are hard rules: reserve them first so nothing else takes them
     reserved: dict[str, list] = {}
     by_tech = {t["id"]: t for t in P.techs}
+    fixed = {op.id: fixed_slot(op, P) for op in P.ops}
     for op in P.ops:
-        pin = op.pin or {}
+        pin = fixed[op.id]
         if pin.get("start") is None or pin.get("tech") not in by_tech:
             continue
         slot = (pin["start"], pin["start"] + duration_for(op, by_tech[pin["tech"]]))
@@ -54,7 +67,7 @@ def greedy(P: Problem, rule: str = "fcfs", filler_due: int | None = None) -> dic
 
     def key(op):
         j = P.jobs[op.job]
-        emerg = -1 if op.pin else 0 if j.get("emergency") else 1
+        emerg = -1 if fixed[op.id] else 0 if j.get("emergency") else 1
         if rule == "edd":
             due = j["promised"] if j.get("promised") is not None else (
                 filler_due if filler_due is not None and j.get("type") == "internal" else 10_000)
@@ -78,7 +91,7 @@ def greedy(P: Problem, rule: str = "fcfs", filler_due: int | None = None) -> dic
             best = None
             bays = eligible_bays(op, P.bays) if op.needs_bay else [None]
             techs = eligible_techs(op, P.techs)
-            pin = op.pin or {}
+            pin = fixed[op.id]
             for busy, slot in reserved.pop(op.id, []):
                 busy.remove(slot)
             if pin.get("tech"):

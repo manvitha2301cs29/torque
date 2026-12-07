@@ -148,6 +148,38 @@ def _hint_lateness(P: Problem, plan: dict) -> int:
     return cost
 
 
+def _priority_score(P: Problem, plan: dict) -> tuple[int, int]:
+    """Levels 1 and 2 of the objective for a finished plan, computed exactly as the model scores them
+    (emergency waits; postponements, tiered lateness with the live customer weights, safety margin, SLA),
+    so the optimizer's plan and the rule plan can be compared fairly."""
+    ids = {o.id for o in P.ops}
+    level1 = 0
+    for jid, j in P.jobs.items():
+        if j.get("emergency"):
+            for o in P.ops:
+                if o.job == jid and not any(p in ids for p in o.preds):
+                    level1 += max(0, plan[o.id]["start"] - j["arrival"]) if o.id in plan else 10_000
+    level2 = 0
+    for jid, j in P.jobs.items():
+        ops = [o for o in P.ops if o.job == jid]
+        if not ops:
+            continue
+        if not all(o.id in plan for o in ops):
+            level2 += postpone_cost(j["type"], j["value"])
+        if j.get("promised") is None or j["type"] == "internal":
+            continue
+        end = max([j.get("known_end", 0)] + [plan[o.id]["end"] for o in ops if o.id in plan])
+        late = max(0, end - j["promised"])
+        a, b, c = min(late, 10), min(max(late - 10, 0), 20), max(late - 30, 0)
+        w = P.weights.get(j["type"], 1)
+        level2 += int(round(w * 10)) * a + int(round(w * 30)) * b + int(round(w * 80)) * c
+        buf = max(30, j.get("margin", 0)) if j["type"] in ("waiter", "fleet") else 15
+        level2 += int(round(2 * max(w, 1))) * min(buf, max(0, end + buf - j["promised"] - late))
+        if j.get("sla") and late > 0:
+            level2 += j["sla"]
+    return level1, level2
+
+
 def solve(problem: Problem, use_freeze: bool = True) -> dict:
     t0 = time.time()
     if problem.starved:
@@ -166,6 +198,13 @@ def solve(problem: Problem, use_freeze: bool = True) -> dict:
     if res["status"] in ("INFEASIBLE", "MODEL_INVALID", "UNKNOWN") and use_freeze:
         res = _solve(problem, False, hint)
         res["note"] = "freeze window relaxed"
+    if problem.mode == "lexi" and res["plan"] and hint:
+        # Guarantee: never worse than the quick rule plan we already have. On big days the search can run out of
+        # budget before it even matches its own starting point; then the rule plan is used instead.
+        if _priority_score(problem, hint) < _priority_score(problem, res["plan"]):
+            res = {"status": "FEASIBLE", "plan": hint, "levels": res.get("levels", {}),
+                   "postponed": [o.id for o in problem.ops if o.id not in hint], "kept_rule_plan": True,
+                   "note": "earliest-due-date plan kept: it scored better on emergencies or promises"}
     res["seconds"] = round(time.time() - t0, 2)
     return res
 
@@ -390,7 +429,8 @@ def _solve(P: Problem, use_freeze: bool, hint: Optional[dict] = None) -> dict:
         if set(tech_by_id[tid]["skills"]) == {"wash"}:  # valets: not part of the technicians' workload balance
             continue
         lv = m.NewIntVar(0, 10 * BIG, f"load_{tid}")
-        m.Add(lv == sum(terms))
+        # the whole day counts: whoever worked hardest this morning gets less of what's left
+        m.Add(lv == int(tech_by_id[tid].get("worked", 0)) + sum(terms))
         worker_loads.append(lv)
     if len(worker_loads) > 1:
         mx = m.NewIntVar(0, 10 * BIG, "load_max")

@@ -7,6 +7,7 @@ import FaultPanel from "./FaultPanel.jsx";
 import OfflineBanner from "./OfflineBanner.jsx";
 import { AutopilotControls, CaptionBanner } from "./Autopilot.jsx";
 import { useSpeech } from "./speech.js";
+import { JoinQR } from "./Join.jsx";
 import { api, clock, net, openLive } from "./api";
 import { Logo } from "./Login.jsx";
 
@@ -198,6 +199,7 @@ export default function App({ user, token, onLogout, embedded = false }) {
             <div className="text-[26px] font-bold leading-none tabular-nums">{snap.clock}</div>
             <div className="text-[10.5px] text-slate-400">workshop clock</div>
           </div>
+          {!embedded && <JoinQR />}
           {!embedded && <AutopilotControls ap={snap.autopilot} onAction={(a) => run(() => api.autopilot(a))} />}
           <Btn kind={playing ? "amber" : "primary"} onClick={() => setPlaying(!playing)} disabled={snap.now >= 540 || autopilotOn}>
             {playing ? "❚❚ Pause" : "▶ Play"}
@@ -394,6 +396,7 @@ export default function App({ user, token, onLogout, embedded = false }) {
 
           <FaultPanel faults={snap.faults} llm={snap.llm} run={run} />
           <SystemStatus />
+          <DealerSystem run={run} />
 
           <Card title="What changed" right={<span className="text-[10.5px] text-slate-400">previous plan → new plan</span>}>
             <ChangeList history={snap.change_history} />
@@ -511,6 +514,49 @@ function SelectedOp({ sel, snap, run, whyText, setWhyText }) {
         </>
       ) : <div className="text-[11.5px] text-slate-400 mt-1">Started or finished work can't be moved.</div>}
     </Card>
+  );
+}
+
+// Illustrative dealer-system adapter: import a day of repair orders, see the dispatch per RO line
+function DealerSystem({ run }) {
+  const [info, setInfo] = useState(null);
+  const [lines, setLines] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const importSample = async () => {
+    setBusy(true);
+    try {
+      const sample = await api.dmsSample();
+      const r = await api.dmsImport(sample.repair_orders);
+      setInfo(r); setLines(r.schedule);
+      await run(api.state);
+    } finally { setBusy(false); }
+  };
+  const refresh = () => api.dmsSchedule().then((r) => setLines(r.lines)).catch(() => setLines(null));
+  return (
+    <details className="bg-white rounded-xl border border-slate-200 shadow-sm px-4 py-2.5">
+      <summary className="cursor-pointer text-[13px] font-semibold text-slate-700">Dealer system (illustrative adapter)</summary>
+      <div className="pt-2 text-[12px] flex flex-col gap-2">
+        <div className="text-slate-500">Repair orders in, dispatch out. Sample data, not Tekion's real API.</div>
+        <div className="flex gap-2">
+          <button disabled={busy} onClick={importSample} className="px-3 py-1.5 rounded-lg bg-navy text-white font-semibold disabled:opacity-40">{busy ? "Importing…" : "Import sample day"}</button>
+          <button onClick={refresh} className="px-3 py-1.5 rounded-lg border border-slate-300 font-semibold">Show dispatch</button>
+        </div>
+        {info && <div>{info.imported} repair orders, {info.lines} lines planned.{info.warnings.length > 0 && <span className="text-cred"> {info.warnings.length} warning(s): {info.warnings.join(" · ")}</span>}</div>}
+        {lines && (
+          <div className="max-h-[220px] overflow-auto">
+            <table className="w-full text-[11.5px]">
+              <thead className="text-slate-500 text-left sticky top-0 bg-white"><tr><th>RO · line</th><th>Op</th><th>Status</th><th>Tech</th><th>Bay</th><th>Start</th></tr></thead>
+              <tbody>{lines.map((l) => (
+                <tr key={l.ro_number + l.line_no} className="border-t border-slate-100">
+                  <td className="py-0.5 whitespace-nowrap">{l.ro_number} · {l.line_no}</td><td>{l.op_code}</td><td>{l.status}</td>
+                  <td>{l.technician || "–"}</td><td>{l.bay || "–"}</td><td className="whitespace-nowrap">{l.start || "–"}</td>
+                </tr>
+              ))}</tbody>
+            </table>
+          </div>
+        )}
+      </div>
+    </details>
   );
 }
 

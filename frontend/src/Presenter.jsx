@@ -4,6 +4,7 @@ import MechanicApp from "./MechanicApp.jsx";
 import CustomerApp from "./CustomerApp.jsx";
 import { api, login, openLive } from "./api";
 import { AutopilotControls, CaptionBanner } from "./Autopilot.jsx";
+import { JoinQR } from "./Join.jsx";
 
 const DEMO_PASSWORD = "torque123";
 
@@ -42,6 +43,7 @@ export default function Presenter({ managerSession, onExit }) {
         <span className="font-display font-bold text-[24px]">Presenter view</span>
         <span className="text-[14px] text-[#a8a7a2]">Same engine, three screens, updating live · {snap?.clock}</span>
         <div className="ml-auto flex flex-wrap gap-2 items-center">
+          <JoinQR />
           <AutopilotControls ap={snap?.autopilot} onAction={(a) => fire(() => api.autopilot(a))} />
           <span className="text-[13px] text-[#a8a7a2]">Fire an event:</span>
           <Btn hot onClick={() => fire(() => api.event({ type: "part_delay", job: "C1" }))}>Swift part missing</Btn>

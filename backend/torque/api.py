@@ -13,7 +13,9 @@ import os
 import random
 import threading
 from pathlib import Path
+import re
 import tempfile
+import time
 from typing import Annotated, Literal, Optional
 
 from dotenv import load_dotenv
@@ -38,6 +40,7 @@ from .llm import LLM
 from .scenario import build_scenario
 from .settings import MAX_AUDIO_BYTES, MAX_TEXT, cors_origins, production, validate_days
 from .simulate import make_true_speed
+from . import dms
 from . import voice as stt
 from . import whatsapp
 from .db import kind as db_kind
@@ -45,11 +48,12 @@ from .store import Store
 from .tune import load_global_defaults, summary as tuning_summary
 from .users import DEMO_USERS, UsernameTaken, default_path
 
-app = FastAPI(title="Torque â€” Autonomous Appointment & Dispatch Orchestrator")
+app = FastAPI(title="Torque — Autonomous Appointment & Dispatch Orchestrator")
 app.add_middleware(CORSMiddleware, allow_origins=cors_origins(), allow_methods=["*"], allow_headers=["*"])
 
 LOCK = threading.Lock()
-STATE = {"engine": None, "version": 0}
+# dms: imported repair-order lines; guests: QR-joined customers {username: job}
+STATE = {"engine": None, "version": 0, "dms_lines": {}, "dms_sent": [], "guests": {}}
 LLM_CLIENT = LLM()
 FAULTS = Faults()
 
@@ -63,17 +67,21 @@ WHATSAPP = whatsapp.WhatsApp(phone_of)
 STORE = Store(default_path())
 
 
-def new_engine(seed: int = 7, realistic: bool = True, repeatable: Optional[bool] = None) -> Engine:
+def new_engine(seed: int = 7, realistic: bool = True, repeatable: Optional[bool] = None,
+               scenario: Optional[tuple] = None) -> Engine:
     class _P:  # read technicians to draw "real" speeds for realistic job times
         pass
     p = _P()
     _, p.techs, *_ = build_scenario()
     ts = make_true_speed(random.Random(seed), p) if realistic else None
     STORE.new_run()
+    STATE["dms_lines"], STATE["dms_sent"] = {}, []  # a new day forgets any imported repair orders
+    auth.USERS.delete_guests()  # QR guests last one day: their sign-ins stop working here
+    STATE["guests"] = {}
     mechanics = [u for u in auth.USERS.all() if u["role"] == "mechanic"]
     tuned, message = load_global_defaults()  # network-wide defaults; Agent 9 nudges them locally each evening
     e = Engine(llm=LLM_CLIENT, store=STORE, noise=realistic, seed=seed, true_speed=ts, extra_techs=mechanics,
-               starved=FAULTS.solver_starved, repeatable=repeatable, config=tuned)
+               starved=FAULTS.solver_starved, repeatable=repeatable, config=tuned, scenario=scenario)
     e.say("A9", message, "info")
     e.notifier = WHATSAPP
     if not WHATSAPP.live and os.getenv("TORQUE_WHATSAPP_LIVE"):
@@ -88,7 +96,7 @@ def engine() -> Engine:
 
 
 def log_claude_failure():
-    engine().say("SYS", "Claude didn't answer â€” using built-in rules and templates for the next minute.", "warn")
+    engine().say("SYS", "Claude didn't answer — using built-in rules and templates for the next minute.", "warn")
 
 
 LLM_CLIENT.on_unavailable = log_claude_failure
@@ -123,7 +131,34 @@ AUTOPILOT = Autopilot(LOCK, reset_for_autopilot, engine, publish)
 DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
 
 
+def tell_dealer_system():
+    """After every change: send repair-order lines whose status, technician, bay or times changed."""
+    if not STATE["dms_lines"]:
+        return
+    now = dms.export_schedule(engine(), STATE["dms_lines"])
+    updates = dms.status_changes(STATE["dms_sent"], now)
+    STATE["dms_sent"] = now
+    if not updates:
+        return
+    started = [u for u in updates if u["status"] in ("in progress", "completed")]
+    for u in started[:3]:
+        engine().say("DMS", f"Dealer system updated: {u['ro_number']} line {u['line_no']} {u['status']}"
+                            f"{' (' + u['technician'] + ')' if u['technician'] else ''}.", "info")
+    url = os.getenv("TORQUE_DMS_WEBHOOK_URL")
+    if url:  # off the workshop lock: a slow dealer system must never hold up planning
+        threading.Thread(target=post_updates, args=(url, updates), daemon=True).start()
+
+
+def post_updates(url: str, updates: list):
+    import httpx
+    try:
+        httpx.post(url, json={"source": "torque", "updates": updates}, timeout=5)
+    except httpx.HTTPError as err:
+        print(f"Dealer system webhook failed: {type(err).__name__}")
+
+
 def changed(extra: Optional[dict] = None) -> dict:
+    tell_dealer_system()
     STATE["version"] += 1
     snap = manager_view()
     if extra:
@@ -240,7 +275,7 @@ def screen(u: dict) -> dict:
         ensure_technician(e, u)
         return mechanic_view(e, u)
     if u["role"] == "customer":
-        if not u.get("job"):  # signed up, but no car booked in the workshop yet
+        if not u.get("job") or u["job"] not in e.jobs:  # no car booked yet (or not in today's imported day)
             return {"role": "customer", "car": None, "me": {"name": u["name"], "car": u.get("car")}}
         return customer_view(e, u)
     return manager_view()
@@ -307,6 +342,8 @@ def customer_do(action: str, body: RoleAction, u=Depends(auth.require("customer"
     if not u.get("job"):
         raise HTTPException(409, "The workshop hasn't booked your car yet")
     with LOCK:
+        if u["job"] not in engine().jobs:
+            raise HTTPException(409, "Your car isn't in today's workshop plan")
         r = customer_action(engine(), u, action, body.model_dump(exclude_none=True))
         changed()
         v = role_view(u)
@@ -330,16 +367,16 @@ def set_faults(body: FaultsIn, _u=Depends(MANAGER)):
             FAULTS.claude_off = LLM_CLIENT.switched_off = body.claude_off
             if not body.claude_off:
                 LLM_CLIENT.paused_until = 0.0
-            e.say("SYS", "Fault injected: Claude is off â€” intake, triage and replies use built-in rules and templates."
+            e.say("SYS", "Fault injected: Claude is off — intake, triage and replies use built-in rules and templates."
                   if body.claude_off else "Claude switched back on.", "warn" if body.claude_off else "info")
         if body.solver_starved is not None and body.solver_starved != FAULTS.solver_starved:
             FAULTS.solver_starved = e.starved = body.solver_starved
-            e.say("SYS", "Fault injected: optimizer starved (5 ms) â€” plans fall back to the earliest-due-date rule."
+            e.say("SYS", "Fault injected: optimizer starved (5 ms) — plans fall back to the earliest-due-date rule."
                   if body.solver_starved else "Optimizer back to normal.", "warn" if body.solver_starved else "info")
         if body.network_drop_seconds is not None:
             FAULTS.drop_network(body.network_drop_seconds)
             if FAULTS.network_down():
-                e.say("SYS", f"Fault injected: network drop for {FAULTS.seconds_left()} s â€” screens keep the last plan "
+                e.say("SYS", f"Fault injected: network drop for {FAULTS.seconds_left()} s — screens keep the last plan "
                              f"and queue actions.", "warn")
         return jsonable(changed())
 
@@ -362,6 +399,100 @@ def autopilot(body: AutopilotIn = AutopilotIn(), _u=Depends(MANAGER)):
         AUTOPILOT.pause(body.action == "pause")
     with LOCK:
         return jsonable(manager_view())
+
+
+# ---------------------------------------------------------------- QR "join as customer" (demo mode)
+GUEST_CARS = ["C2", "C3", "C4", "C5", "C6", "C7"]
+JOIN_PER_IP, JOIN_TOTAL, JOIN_WINDOW = 5, 40, 600  # joins per address / in all, per 10 minutes
+JOINS: dict[str, list[float]] = {}
+
+
+class JoinIn(BaseModel):
+    name: str = Field(min_length=1, max_length=30)
+
+
+def free_guest_cars() -> list[str]:
+    e = engine()
+    taken = set(STATE["guests"].values())
+    return [c for c in GUEST_CARS if c in e.jobs and e.jobs[c].status not in ("cancelled", "done") and c not in taken]
+
+
+@app.get("/api/join/info")
+def join_info():
+    """For the QR code: the address to open (PUBLIC_URL when set) and how many demo cars are still free."""
+    with LOCK:
+        free = len(free_guest_cars()) if auth.DEMO else 0
+    public = os.getenv("PUBLIC_URL", "").rstrip("/")
+    return {"enabled": auth.DEMO, "url": public + "/join" if public else None, "free_cars": free}
+
+
+@app.post("/api/join")
+def join(body: JoinIn, request: Request):
+    """A judge scans the QR code, types a first name and becomes the customer of one free demo car."""
+    if not auth.DEMO:
+        raise HTTPException(403, "Joining is only open in demo mode")
+    name = re.sub(r"[^\w .'-]", "", body.name, flags=re.UNICODE).strip()[:30]
+    if not name:
+        raise HTTPException(422, "Please type your first name")
+    now, ip = time.monotonic(), request.client.host if request.client else "?"
+    recent = [t for t in JOINS.get(ip, []) if now - t < JOIN_WINDOW]
+    everyone = [t for ts in JOINS.values() for t in ts if now - t < JOIN_WINDOW]
+    if len(recent) >= JOIN_PER_IP or len(everyone) >= JOIN_TOTAL:
+        raise HTTPException(429, "Too many joins right now — please wait a few minutes")
+    JOINS[ip] = recent + [now]
+    with LOCK:
+        free = free_guest_cars()
+        if not free:
+            raise HTTPException(409, "All demo cars are taken — ask the presenter to reset the day")
+        e = engine()
+        job = e.jobs[free[0]]
+        user = auth.USERS.create_guest(name, job.id)
+        STATE["guests"][user["username"]] = job.id
+        old = job.customer
+        job.customer = name  # messages and the board now use the guest's name
+        e.say("SYS", f"{name} joined from a phone as the customer of the {job.car} (was {old}).", "event")
+        changed()
+        return auth.session(user)
+
+
+class DMSImport(BaseModel):
+    repair_orders: list[dms.RepairOrder] = Field(min_length=1, max_length=200)
+
+
+SAMPLE_ROS = Path(__file__).resolve().parents[1] / "samples" / "repair_orders_day.json"
+
+
+@app.get("/api/dms/sample")
+def dms_sample(_u=Depends(MANAGER)):
+    """A sample day of repair orders (made-up data) to try the import with."""
+    return json.loads(SAMPLE_ROS.read_text(encoding="utf-8"))
+
+
+@app.post("/api/dms/import")
+def dms_import(body: DMSImport, _u=Depends(MANAGER)):
+    """Illustrative dealer-system adapter: load a day of repair orders and plan it."""
+    AUTOPILOT.stop()
+    scenario, lines, warnings = dms.import_day(body.repair_orders)
+    with LOCK:
+        e = new_engine(repeatable=True, scenario=scenario)
+        STATE["engine"], STATE["dms_lines"] = e, lines
+        STATE["dms_sent"] = dms.export_schedule(e, lines)
+        e.say("DMS", f"Imported {len(scenario[5])} repair orders ({len(lines)} lines) from the dealer system."
+              + (f" {len(warnings)} warning(s)." if warnings else ""), "event")
+        for w in warnings:
+            e.say("DMS", w, "warn")
+        changed()
+        return {"imported": len(scenario[5]), "lines": len(lines), "warnings": warnings,
+                "schedule": STATE["dms_sent"]}
+
+
+@app.get("/api/dms/schedule")
+def dms_schedule(_u=Depends(MANAGER)):
+    """Dispatch back to the dealer system: technician, bay, start, end and status per repair-order line."""
+    with LOCK:
+        if not STATE["dms_lines"]:
+            raise HTTPException(404, "No repair orders imported today")
+        return {"lines": dms.export_schedule(engine(), STATE["dms_lines"])}
 
 
 @app.post("/api/reset")
@@ -559,7 +690,7 @@ async def mechanic_voice(audio: UploadFile = File(...), lang: Optional[str] = Fo
     """Mechanic: spoken message, handled exactly like a typed one ("say")."""
     text = await transcript_of(audio, lang)
     if not text:
-        raise HTTPException(422, "Couldn't hear anything â€” please try again.")
+        raise HTTPException(422, "Couldn't hear anything — please try again.")
     out = await run_in_threadpool(mechanic_do, "say", RoleAction(text=text, lang=lang), u)
     return {**out, "transcript": text}
 
@@ -632,7 +763,7 @@ def socket_update(u: dict, last: int) -> Optional[tuple[str, int]]:
         return None
     try:
         if FAULTS.just_restored():
-            engine().say("SYS", "Connection restored â€” screens resynced.", "info")
+            engine().say("SYS", "Connection restored — screens resynced.", "info")
             STATE["version"] += 1
         if STATE["version"] == last:
             return None

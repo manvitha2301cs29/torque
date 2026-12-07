@@ -7,6 +7,7 @@ import Login from "./Login.jsx";
 import MechanicApp from "./MechanicApp.jsx";
 import CustomerApp from "./CustomerApp.jsx";
 import Presenter from "./Presenter.jsx";
+import Join from "./Join.jsx";
 import { setToken, store } from "./api";
 
 function Root() {
@@ -24,6 +25,7 @@ function Root() {
   const signIn = (s) => { store.set("torque_session", s); setToken(s.token); setSession(s); };
   const signOut = () => { store.del("torque_session"); setToken(null); setSession(null); location.hash = ""; };
 
+  if (location.pathname.startsWith("/join")) return <Join onJoined={signIn} />;
   if (!session) return <Login onSignIn={signIn} />;
   const { user, token } = session;
   if (user.role === "manager" && hash === "#presenter") return <Presenter managerSession={session} onExit={() => { location.hash = ""; }} />;

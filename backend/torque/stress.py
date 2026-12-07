@@ -81,14 +81,21 @@ def day_cost(e: Engine) -> int:
     return e.metrics()["day_cost"]
 
 
+def sent_home(e: Engine) -> int:
+    """Customer cars the plan leaves unfinished today."""
+    proj = e.projected_finish(e.plan)
+    return sum(1 for j in e.active_jobs() if j.customer_type != "internal" and proj.get(j.id) is None)
+
+
 def run_once(n_cars: int, seed: int, first_limit: float, replan_limit: float) -> dict:
     e = Engine(scenario=scale_scenario(n_cars, seed), sim=True, seed=seed, time_limit=first_limit, repeatable=True)
     first = e.solve_times[0]  # the morning plan's solve (not model training at startup)
     first_status = "fallback" if any("Fallback plan" in l["text"] for l in e.log) else (
         "all today" if len(e.plan) == sum(1 for o in e.ops.values() if o.status == "waiting") else "some tomorrow")
-    plan_cost = day_cost(e)
+    plan_cost, plan_home, plan_profit = day_cost(e), sent_home(e), e.metrics()["profit"]
+    kept_rule = any("never worse than the rule" in l["text"] for l in e.log)
     edd = Engine(scenario=scale_scenario(n_cars, seed), sim=True, seed=seed, policy="edd")
-    edd_cost = day_cost(edd)
+    edd_cost, edd_home, edd_profit = day_cost(edd), sent_home(edd), edd.metrics()["profit"]
 
     e.time_limit = replan_limit
     e.advance(60)
@@ -105,7 +112,8 @@ def run_once(n_cars: int, seed: int, first_limit: float, replan_limit: float) ->
     return {"cars": n_cars, "ops": len(e.ops), "techs": len(e.techs), "bays": len(e.bays), "seed": seed,
             "first_plan_s": round(first, 3), "first_status": first_status,
             "replan_s": [round(x, 3) for x in times], "fallbacks": sum(1 for s in statuses if s),
-            "plan_cost": plan_cost, "edd_cost": edd_cost}
+            "plan_cost": plan_cost, "edd_cost": edd_cost, "plan_sent_home": plan_home, "edd_sent_home": edd_home,
+            "plan_profit": plan_profit, "edd_profit": edd_profit, "kept_rule_plan": kept_rule}
 
 
 def summarise(rows: list[dict]) -> dict:
@@ -120,7 +128,12 @@ def summarise(rows: list[dict]) -> dict:
                        "all_planned_today": sum(r["first_status"] == "all today" for r in rs), "runs": len(rs),
                        "fallback_plans": sum(r["fallbacks"] for r in rs),
                        "lateness_cost": round(statistics.mean(r["plan_cost"] for r in rs)),
-                       "edd_lateness_cost": round(statistics.mean(r["edd_cost"] for r in rs))}
+                       "edd_lateness_cost": round(statistics.mean(r["edd_cost"] for r in rs)),
+                       "cars_unfinished": round(statistics.mean(r["plan_sent_home"] for r in rs), 1),
+                       "edd_cars_unfinished": round(statistics.mean(r["edd_sent_home"] for r in rs), 1),
+                       "profit": round(statistics.mean(r["plan_profit"] for r in rs)),
+                       "edd_profit": round(statistics.mean(r["edd_profit"] for r in rs)),
+                       "rule_plan_kept": sum(r["kept_rule_plan"] for r in rs)}
     return out
 
 

@@ -196,6 +196,16 @@ class UserDB:
             c.execute(db.users.update().where(db.users.c.username == username.strip().lower())
                       .values(phone=phone.strip()))
 
+    def create_guest(self, name: str, job: str) -> dict:
+        """A temporary customer for one demo car (QR join). No password: the sign-in token is the only key."""
+        username = "guest_" + secrets.token_hex(4)
+        self._insert({"username": username, "name": name, "role": "customer", "job": job}, None)
+        return self.get(username)
+
+    def delete_guests(self) -> int:
+        with self.engine.begin() as c:
+            return c.execute(db.users.delete().where(db.users.c.username.like("guest\\_%", escape="\\"))).rowcount
+
     def find(self, **match) -> Optional[dict]:
         """First account whose fields equal `match`, e.g. find(role="customer", job="C1")."""
         return next((u for u in self.all() if all(u.get(k) == v for k, v in match.items())), None)

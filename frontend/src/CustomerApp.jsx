@@ -16,7 +16,8 @@ export default function CustomerApp({ user, token, onLogout, embedded = false })
   const [text, setText] = useState("");
   const [chat, setChat] = useState([]);
 
-  useEffect(() => { rapi.view().then(setV).catch((e) => setErr(e.message)); return openLive(token, setV); }, [token]);
+  // a QR guest's sign-in ends when the day is reset: go back to the start instead of showing an error
+  useEffect(() => { rapi.view().then(setV).catch((e) => (e.status === 401 && onLogout ? onLogout() : setErr(e.message))); return openLive(token, setV); }, [token]);
   useEffect(() => { store.set(`lang_${user.username}`, lang); }, [lang]);
 
   const act = async (action, body = {}, said) => {
