@@ -30,7 +30,7 @@ def test_events_run_in_time_order_and_stop_on_time():
         m = day(seed)
         times = m["event_times"]
         assert times == sorted(times) and all(t < STOP for t in times)
-        assert m["events"].get("tech_away", 0) == m["events"].get("tech_back", 0)
+        assert m["events"].get("tech_back", 0) <= m["events"].get("tech_away", 0)  # none come back after 5:40 pm
         assert m["events"].get("approval", 0) <= m["events"].get("extra_work", 0)
 
 
