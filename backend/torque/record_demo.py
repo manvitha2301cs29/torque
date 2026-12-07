@@ -61,7 +61,7 @@ def record(seed: int = 7, away_text: str = "Deepa doctor ke paas gayi, ek ghanta
 
     e.advance(15)
     e.handle({"type": "no_show", "job": "C6"})
-    step("9:55 am — no-show", "Vikram's City (31% predicted risk) doesn't arrive. The slot is freed and standby work "
+    step("9:55 am — no-show", f"Vikram's City ({round(100 * e.jobs['C6'].no_show_risk)}% predicted risk) doesn't arrive. The slot is freed and standby work "
          "is pulled forward, so the bay doesn't sit idle.", "noshow")
 
     e.advance(55)

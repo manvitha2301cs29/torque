@@ -97,7 +97,7 @@ The recorder starts its own temporary server. It uses your Claude key if `backen
 
 1. **9:00 am, morning plan.** 8 cars and 30 operations are planned together in under 0.4 s. Point at the metric cards and the Gantt chart (switch between *By bay* and *By technician*).
 2. **Parts delay (Hinglish).** Type `Ravi ki Swift ka water pump nahi hai, part missing`. Agent 4 compares the vendor against two nearby branches on delay cost plus transport, picks a branch, and messages it. For 8 seconds the board shows the **previous plan** as dashed blocks with a tag on each moved job; **Show changes** brings it back, and **What changed** lists every move with its reason.
-3. **No-show.** Use *Quick actions → No-show* on Vikram (31% predicted risk). The slot is refilled.
+3. **No-show.** Use *Quick actions → No-show* on Vikram (the dropdown shows his predicted risk, about 14% with the default XGBoost model). The slot is refilled. Meena's i20 has the highest risk (about 50%) and gets an extra reminder.
 4. **Urgent walk-in.** Enter `brakes failed, car not stopping properly`. You get a live quote with a **ripple score**. The elastic buffer pauses used-car prep. Click *Accept*.
 5. **Technician away.** Type `Deepa doctor ke paas gayi, ek ghanta`. If too many cars move, the **Guardian** asks the manager to approve.
 6. **Extra work.** The customer approves a WhatsApp-style request. Her promised time moves by the agreed minutes.

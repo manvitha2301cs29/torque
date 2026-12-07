@@ -855,6 +855,7 @@ class Engine:
             "avg_solve_s": round(sum(self.solve_times) / max(1, len(self.solve_times)), 3),
             "postponed": sum(1 for v in proj.values() if v is None),
             "day_cost": int(penalties),
+            "noshow_model": self.noshow.report(),
         }
 
     def snapshot(self) -> dict:

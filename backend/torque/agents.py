@@ -22,7 +22,6 @@ from typing import Optional
 
 import numpy as np
 from pydantic import BaseModel, Field, ValidationError, field_validator
-from sklearn.linear_model import LogisticRegression
 
 from .models import DAY_END, Job, Operation, clock
 from .scenario import make_ops
@@ -332,11 +331,23 @@ def synthetic_booking_history(n: int = 800, seed: int = 7):
 
 
 class NoShowAgent:
+    HISTORY_ROWS = 800
+
     def __init__(self, engine):
+        from . import noshow_model as nm
         self.e = engine
-        self.X, self.y = synthetic_booking_history()
-        self.model = LogisticRegression(max_iter=500).fit(self.X, self.y)
+        self.kind = nm.active_kind()
+        self.X, self.y = synthetic_booking_history(self.HISTORY_ROWS, nm.SEED)
+        self.model, self.scores = nm.initial(self.kind, self.HISTORY_ROWS, nm.SEED)
         self.trained_rows = len(self.y)
+        if not engine.sim:
+            if nm.wanted_kind() == "xgboost" and self.kind == "logreg":
+                engine.say("A5", f"XGBoost isn't available ({nm.XGBOOST_ERROR}) — using logistic regression.", "warn")
+            engine.say("A5", f"No-show model: {nm.describe(self.kind, self.scores)}.", "info")
+
+    def report(self) -> dict:
+        """For the dashboard: which model is live and how both models scored."""
+        return {"model": self.kind, "trained_rows": self.trained_rows, "cross_validation": self.scores}
 
     @staticmethod
     def vec(b: dict) -> list:
@@ -399,10 +410,11 @@ class NoShowAgent:
             return {"rows": 0}
         X = np.vstack([self.X] + [np.array([r["features"]]) for r in rows])
         y = np.concatenate([self.y, np.array([r["showed"] == 0 for r in rows], dtype=int)])
+        from . import noshow_model as nm
         self.X, self.y = X, y
-        self.model = LogisticRegression(max_iter=500).fit(X, y)
+        self.model = nm.fit(self.kind, X, y)  # same model type as at the start of the day
         self.trained_rows = len(y)
-        return {"rows": len(rows), "total": len(y)}
+        return {"rows": len(rows), "total": len(y), "model": self.kind}
 
 
 # ============================================================================ Agent 6 - Walk-in triage
@@ -741,7 +753,8 @@ class FeedbackRouterAgent:
                 rows.append({"job": j.id, "features": NoShowAgent.vec(j.booking), "showed": 1})
         r = e.noshow.retrain(rows)
         report.append({"agent": "5 · No-show", "signal": f"{r['rows']} booking outcome(s)",
-                       "update": f"model retrained on {r.get('total', '?')} bookings (booking features only)",
+                       "update": f"{'XGBoost' if r.get('model') == 'xgboost' else 'logistic regression'} model retrained on "
+                                 f"{r.get('total', '?')} bookings (booking features only)",
                        "live": True})
         # ---- Agent 6: walk-in rate per hour (Poisson, exponential smoothing)
         if e.feedback["walkins"]:
