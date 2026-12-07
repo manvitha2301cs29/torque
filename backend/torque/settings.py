@@ -12,6 +12,14 @@ MAX_TEXT = 2_000              # characters in one typed message
 MAX_AUDIO_BYTES = 10_000_000  # one voice recording
 
 
+def validate_days() -> int:
+    """Simulated days End of day uses to test proposed updates (fewer on very small servers)."""
+    try:
+        return max(1, int(os.getenv("TORQUE_VALIDATE_DAYS", "4")))
+    except ValueError:
+        return 4
+
+
 def production() -> bool:
     return os.getenv("TORQUE_ENV", "demo").strip().lower() == "production"
 

@@ -1,4 +1,6 @@
 # Render Blueprint: the Docker web service plus a managed PostgreSQL database. Guide: DEPLOY.md
+# Demo mode: one-click demo accounts for judges. Set a spending limit on the Claude key and
+# suspend the service after judging. For a real deployment set TORQUE_ENV=production.
 databases:
   - name: torque-db
     plan: free
@@ -19,16 +21,14 @@ services:
           name: torque-db
           property: connectionString
       - key: TORQUE_ENV
-        value: production       # no public demo accounts; sign in with the staff accounts
+        value: demo
       - key: TORQUE_SECRET
         generateValue: true
       - key: TORQUE_REPEATABLE
         value: "1"              # small servers plan better (and repeatably) this way
-      - key: TORQUE_STAFF_PASSWORD
-        sync: false             # first password for managers neha, farhan and mechanics amit, imran, sanjay
+      - key: TORQUE_VALIDATE_DAYS
+        value: "2"              # End of day stays short on 0.1 CPU
       - key: ANTHROPIC_API_KEY
-        sync: false
-      - key: PUBLIC_URL
-        sync: false             # https://<your-app>.onrender.com (Twilio webhooks and CORS)
-      - key: TORQUE_CORS_ORIGINS
-        sync: false             # usually the same as PUBLIC_URL
+        sync: false             # typed into the Render dashboard, never stored in the repo
+      - key: TORQUE_STAFF_PASSWORD
+        sync: false             # password for neha, farhan, amit, imran, sanjay (8+ characters)

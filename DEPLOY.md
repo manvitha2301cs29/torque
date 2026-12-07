@@ -23,14 +23,13 @@ docker compose up --build            # http://localhost:8000
 
    | Variable | Value |
    |---|---|
-   | `TORQUE_STAFF_PASSWORD` | 8+ characters. **This is how you sign in**: managers `neha`, `farhan`; mechanics `amit`, `imran`, `sanjay` |
-   | `ANTHROPIC_API_KEY` | Your Claude key (optional: without it, built-in rules are used) |
-   | `PUBLIC_URL` | `https://<your-app>.onrender.com` (after the first deploy you know the name) |
-   | `TORQUE_CORS_ORIGINS` | The same address as `PUBLIC_URL` |
+   | `ANTHROPIC_API_KEY` | Your Claude key. Set a **spending limit** on it first: in demo mode anyone with the link can use it. Without a key, built-in rules are used |
+   | `TORQUE_STAFF_PASSWORD` | 8+ characters: password for managers `neha`, `farhan` and mechanics `amit`, `imran`, `sanjay` |
 
-4. **Apply** and wait. Then open `https://<your-app>.onrender.com/api/health`: it should show `"db": "postgresql"` and `"env": "production"`.
+4. **Apply** and wait for the build (about 5–10 minutes the first time). Then open `https://<your-app>.onrender.com/api/health`: it should show `"db": "postgresql"`, `"env": "demo"`, `"repeatable": true`.
+5. Open the site, click **Manager**, and run **▶ Autopilot** once to check everything.
 
-The blueprint sets `TORQUE_ENV=production`. That means there are **no public demo accounts**, `TORQUE_SECRET` is generated, and API calls are only allowed from your own site. HTTPS and the live connection (`wss://`) work through Render's proxy.
+The blueprint runs in **demo mode** so judges can use the one-click demo buttons and the presenter view. Suspend the service after judging. For a real deployment, set `TORQUE_ENV=production` (no demo accounts, API calls only from `TORQUE_CORS_ORIGINS`).
 
 Deploys are manual (`autoDeployTrigger: off`) so a teammate's push can't restart the app during a demo. Use **Manual Deploy → Deploy latest commit**.
 
@@ -91,4 +90,5 @@ How it behaves:
 | `TORQUE_NOSHOW_MODEL` | `xgboost` | `logreg` to use logistic regression |
 | `TORQUE_TUNED_WEIGHTS` | `backend/tuned_weights.json` | Optuna-tuned weights (used only if they won on held-out days) |
 | `WHISPER_MODEL` | `base` | With `WITH_VOICE=1` images |
+| `TORQUE_VALIDATE_DAYS` | `4` | Simulated days End of day tests updates on (`render.yaml` uses 2 for the free plan) |
 | `PORT` | `8000` | Set by the hosting platform |

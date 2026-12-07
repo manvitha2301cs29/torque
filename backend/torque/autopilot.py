@@ -177,7 +177,8 @@ def learning_starts(e, n):
 
 
 def learning(e, n):
-    r = e.feedback_router.run(validate_days=n.get("validate_days", 4))
+    from .settings import validate_days
+    r = e.feedback_router.run(validate_days=n.get("validate_days", validate_days()))
     if not r["validated"]:
         en, hi = "No setting needed to change today.", "आज किसी सेटिंग को बदलने की ज़रूरत नहीं पड़ी।"
     elif r["accepted"]:

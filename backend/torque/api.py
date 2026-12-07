@@ -36,7 +36,7 @@ from .faults import Faults
 from .roles import customer_action, customer_view, mechanic_action, mechanic_view
 from .llm import LLM
 from .scenario import build_scenario
-from .settings import MAX_AUDIO_BYTES, MAX_TEXT, cors_origins, production
+from .settings import MAX_AUDIO_BYTES, MAX_TEXT, cors_origins, production, validate_days
 from .simulate import make_true_speed
 from . import voice as stt
 from . import whatsapp
@@ -459,7 +459,7 @@ def end_of_day(_u=Depends(MANAGER)):
         e = engine()
         if e.now < 540:
             e.advance(540 - e.now)
-        r = e.feedback_router.run(validate_days=4)
+        r = e.feedback_router.run(validate_days=validate_days())
         STORE.save_feedback("end_of_day", r)
         return jsonable(changed(r))
 
