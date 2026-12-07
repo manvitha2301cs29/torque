@@ -25,11 +25,13 @@ def _tool_ok(uses: list[tuple[int, int]], s: int, e: int, cap: int) -> bool:
     return True
 
 
-def fixed_slot(op, P: Problem) -> dict:
+def fixed_slot(op, P: Problem, keep_frozen: bool) -> dict:
     """A manager pin, or the frozen slot of work starting within 15 minutes, under the same conditions as the
     optimizer, so the rule plan never moves a job a mechanic is about to start."""
     if op.pin:
         return op.pin
+    if not keep_frozen:
+        return {}
     fz = op.freeze
     if fz and fz["start"] >= op.earliest and fz.get("tech") in {t["id"] for t in eligible_techs(op, P.techs)} \
             and (not op.needs_bay or fz.get("bay") in eligible_bays(op, P.bays)):
@@ -37,9 +39,9 @@ def fixed_slot(op, P: Problem) -> dict:
     return {}
 
 
-def greedy(P: Problem, rule: str = "fcfs", filler_due: int | None = None) -> dict:
-    """filler_due: (warm-start use only) give internal filler work a target time so the
-    elastic buffer window gets pausable work; the baselines themselves never use it."""
+def greedy(P: Problem, rule: str = "fcfs", filler_due: int | None = None, keep_frozen: bool = False) -> dict:
+    """filler_due and keep_frozen are for the optimizer's own rule plan only (warm start and the "never worse
+    than the rule" check); the manual-rule baselines in the benchmark never use them, so they stay as they were."""
     bay_busy = {b["id"]: [] for b in P.bays}
     tech_busy = {t["id"]: [tuple(x) for x in t["blocks"]] for t in P.techs}
     tool_use = {k: [] for k in P.tools}
@@ -55,7 +57,7 @@ def greedy(P: Problem, rule: str = "fcfs", filler_due: int | None = None) -> dic
     # manager pins and frozen slots are hard rules: reserve them first so nothing else takes them
     reserved: dict[str, list] = {}
     by_tech = {t["id"]: t for t in P.techs}
-    fixed = {op.id: fixed_slot(op, P) for op in P.ops}
+    fixed = {op.id: fixed_slot(op, P, keep_frozen) for op in P.ops}
     for op in P.ops:
         pin = fixed[op.id]
         if pin.get("start") is None or pin.get("tech") not in by_tech:

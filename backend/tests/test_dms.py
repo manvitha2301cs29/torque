@@ -46,6 +46,9 @@ def test_import_plan_export_round_trip():
     assert r.status_code == 200, r.text
     body = r.json()
     assert body["imported"] == 8 and body["warnings"]
+    gasket = api.engine().ops["RO-24122-2"]  # head gasket marked out of stock in the dealer system
+    assert gasket.parts_reserved and gasket.ready > 0  # Agent 4 already sourced it, and it's planned after arrival
+    assert any(l["agent"] == "A4" and "Chosen" in l["text"] for l in api.engine().log)
     out = client.get("/api/dms/schedule", headers=h).json()["lines"]
     assert {x["ro_number"] for x in out} == {ro["ro_number"] for ro in SAMPLE["repair_orders"]}
     planned = [x for x in out if x["status"] == "scheduled"]

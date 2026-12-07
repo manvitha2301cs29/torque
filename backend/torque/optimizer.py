@@ -188,10 +188,10 @@ def solve(problem: Problem, use_freeze: bool = True) -> dict:
         return res
     # warm start: a fast earliest-due-date plan gives CP-SAT a good first solution
     from .baselines import greedy
-    hint = greedy(problem, "edd")["plan"]
+    hint = greedy(problem, "edd", keep_frozen=use_freeze)["plan"]
     if problem.buffer_window and problem.now < problem.buffer_window[1]:
         # try a hint that puts pausable filler in the walk-in window; keep it only if no customer gets later
-        alt = greedy(problem, "edd", filler_due=problem.buffer_window[0] + 30)["plan"]
+        alt = greedy(problem, "edd", filler_due=problem.buffer_window[0] + 30, keep_frozen=use_freeze)["plan"]
         if _hint_lateness(problem, alt) <= _hint_lateness(problem, hint):
             hint = alt
     res = _solve(problem, use_freeze, hint)

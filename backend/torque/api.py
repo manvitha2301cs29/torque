@@ -481,6 +481,11 @@ def dms_import(body: DMSImport, _u=Depends(MANAGER)):
               + (f" {len(warnings)} warning(s)." if warnings else ""), "event")
         for w in warnings:
             e.say("DMS", w, "warn")
+        # parts the dealer system says are out of stock: Agent 4 sources them now, not when the job is due
+        for oid in [o.id for o in e.ops.values() if any(e.parts[p].stock <= 0 for p in o.parts)]:
+            e.parts_agent.handle_missing(oid, reason="dealer system: out of stock")
+            e.approve_pending()  # importing the day is the manager's own action
+        STATE["dms_sent"] = dms.export_schedule(e, lines)
         changed()
         return {"imported": len(scenario[5]), "lines": len(lines), "warnings": warnings,
                 "schedule": STATE["dms_sent"]}
