@@ -44,7 +44,7 @@ def test_only_allowed_numbers_get_real_messages(live):
     e.request_extra_work("C1", "Wiper motor", 30, 1500)   # Ravi: on the allow-list
     e.request_extra_work("C2", "AC gas top-up", 20, 900)   # Meena: has a phone, not on the allow-list
     api.WHATSAPP.wait()
-    assert [m["to"] for m in live.sent] == ["whatsapp:" + RAVI]
+    assert [m["to"] for m in live.sent] == ["whatsapp:+919876543210"]  # spaces removed for Twilio
     ravi, meena = e.messages[-2], e.messages[-1]
     assert ravi["channel"] == "WhatsApp (Twilio)" and ravi["sid"].startswith("SM") and ravi["phone"] == "…3210"
     assert meena["channel"] == "WhatsApp (simulated)"
