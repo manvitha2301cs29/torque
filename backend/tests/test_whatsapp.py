@@ -1,4 +1,6 @@
 """WhatsApp via Twilio, with a fake Twilio client: who gets real messages, signatures, replies."""
+import json
+
 import pytest
 from fastapi.testclient import TestClient
 from twilio.request_validator import RequestValidator
@@ -112,3 +114,12 @@ def test_twilio_errors_are_explained(live):
     api.WHATSAPP.wait()
     m = e.messages[-1]
     assert m["status"] == "failed" and "63015" in m["error"] and "join code" in m["error"]
+
+
+def test_template_mode_sends_the_message_as_a_variable(live, monkeypatch):
+    monkeypatch.setenv("TWILIO_CONTENT_SID", "HX0123456789abcdef")
+    api.engine().request_extra_work("C1", "Wiper motor", 30, 1500)
+    api.WHATSAPP.wait()
+    sent = live.sent[-1]
+    assert sent["content_sid"] == "HX0123456789abcdef" and "body" not in sent
+    assert "Wiper motor" in json.loads(sent["content_variables"])["1"]
