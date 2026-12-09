@@ -92,3 +92,23 @@ def test_status_callback_updates_delivery(live):
     sid = e.messages[-1]["sid"]
     assert signed_post("/api/whatsapp/status", {"MessageSid": sid, "MessageStatus": "delivered"}).json()["ok"]
     assert e.messages[-1]["status"] == "delivered"
+
+
+def test_numbers_are_cleaned_for_twilio():
+    assert whatsapp.e164("+91 98765 43210") == "+919876543210"
+    assert whatsapp.e164("98765 43210") == "+919876543210"
+    assert whatsapp.e164("+1 (415) 523-8886") == "+14155238886"
+
+
+def test_twilio_errors_are_explained(live):
+    class Refused(Exception):
+        code, msg = 63015, "not in sandbox"
+
+    def fail(**_):
+        raise Refused()
+    live.create = fail
+    e = api.engine()
+    e.request_extra_work("C1", "Wiper motor", 30, 1500)
+    api.WHATSAPP.wait()
+    m = e.messages[-1]
+    assert m["status"] == "failed" and "63015" in m["error"] and "join code" in m["error"]

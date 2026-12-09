@@ -27,6 +27,23 @@ def digits(phone: Optional[str]) -> str:
     return re.sub(r"\D", "", phone or "")[-10:]
 
 
+def e164(phone: str) -> str:
+    """+91XXXXXXXXXX form Twilio needs: digits only; a bare 10-digit number is taken as Indian."""
+    d = re.sub(r"\D", "", phone or "")
+    return "+" + ("91" + d if len(d) == 10 else d)
+
+
+# Twilio error codes seen most when setting up the sandbox, with what to do
+TWILIO_HINTS = {
+    20003: "Twilio rejected the Account SID or Auth Token: copy both again",
+    21211: "the phone number is not valid: use +91 and 10 digits",
+    21212: "TWILIO_WHATSAPP_FROM is not valid: use whatsapp:+14155238886",
+    63007: "TWILIO_WHATSAPP_FROM is not a WhatsApp sender: use whatsapp:+14155238886",
+    63015: "this phone has not joined the sandbox: send the join code to +1 415 523 8886",
+    63016: "more than 24 h since this phone last wrote to the sandbox: send it any message first",
+}
+
+
 def settings() -> dict:
     return {"live": os.getenv("TORQUE_WHATSAPP_LIVE", "").strip().lower() in ("1", "true", "yes"),
             "sid": os.getenv("TWILIO_ACCOUNT_SID", ""), "token": os.getenv("TWILIO_AUTH_TOKEN", ""),
@@ -87,7 +104,7 @@ class WhatsApp:
                 return
             self._last_delay[key] = time.monotonic()
         message.update(channel="WhatsApp (Twilio)", status="queued", phone="…" + digits(phone)[-4:])
-        self._queue.put((message, "+" + re.sub(r"\D", "", phone) if not phone.startswith("+") else phone))
+        self._queue.put((message, e164(phone)))
         if self._worker is None or not self._worker.is_alive():
             self._worker = threading.Thread(target=self._run, daemon=True)
             self._worker.start()
@@ -110,7 +127,10 @@ class WhatsApp:
             message.update(sid=sent.sid, status=getattr(sent, "status", None) or "sent")
             self.by_sid[sent.sid] = message
         except Exception as err:  # the message stays visible in the dashboard with the reason
-            message.update(status="failed", error=type(err).__name__)
+            code = getattr(err, "code", None)
+            reason = TWILIO_HINTS.get(code) or str(getattr(err, "msg", "") or err)[:160]
+            message.update(status="failed", error=f"Twilio error {code}: {reason}" if code else f"{type(err).__name__}: {reason}")
+            print(f"WhatsApp send failed: {message['error']}", flush=True)  # shows in the hosting logs
 
     def update_status(self, sid: str, status: str) -> bool:
         m = self.by_sid.get(sid)
