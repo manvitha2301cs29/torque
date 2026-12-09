@@ -38,6 +38,7 @@ TWILIO_HINTS = {
     20003: "Twilio rejected the Account SID or Auth Token: copy both again",
     21211: "the phone number is not valid: use +91 and 10 digits",
     21212: "TWILIO_WHATSAPP_FROM is not valid: use whatsapp:+14155238886",
+    21654: "WhatsApp allows free text only within 24 h of this phone's last message: send 'hi' to the sandbox first",
     63007: "TWILIO_WHATSAPP_FROM is not a WhatsApp sender: use whatsapp:+14155238886",
     63015: "this phone has not joined the sandbox: send the join code to +1 415 523 8886",
     63016: "more than 24 h since this phone last wrote to the sandbox: send it any message first",
